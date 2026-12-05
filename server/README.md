@@ -25,6 +25,14 @@ PHP 8.1+ with pdo_sqlite (and zlib for compressed responses). Any cheap PHP host
    pass keys around. **New link** does the same for someone who lost their key or has a new computer, and
    **Turn off** stops someone's access. (`bin/user.php` still works for all of this from the command line.)
 
+## Monster art
+
+The library also holds the group's monster art (512 px WebP files in `<data_dir>/images/`). People add art from
+any stat block in their app; an admin's goes in at once, everyone else's waits on the **Monster images** page,
+where admins approve or turn it down. Approved art reaches everyone on their next sync. "Personal use only" art
+never leaves the computer it was added on. To start the collection from the app's GitHub art, an admin opens
+**Monster images** and clicks **Copy them to the library** (until then, copies keep showing the GitHub art).
+
 ## Reading stat blocks with Claude (optional)
 
 People can have Claude copy a monster from a web page, a PDF, a screenshot or pasted text into the custom

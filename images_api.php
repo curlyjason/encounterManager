@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 /**
  * Monster images: add, remove, share and import. Only from this computer (like Setup).
- *   POST JSON {action: summary | save | delete | refresh | import_folder}
+ *   POST JSON {action: summary | list | save | generate | delete | refresh | import_folder
+ *              | send_mine | migrate | queue | review}   (the last four need a shared library)
  *   POST form-data action=import, zip=<file>        a zip made by "Share my images"
  *   GET  ?action=export                              download your new images as a zip
  */
@@ -67,7 +68,8 @@ try {
             $shared = shared_manifest()['images'];
             $rows = [];
             foreach (mine_manifest()['images'] as $k => $e) {
-                $rows[$k] = $e + ['key' => $k, 'where' => empty($e['shared']) ? 'personal' : (isset($shared[$k]) ? 'shared' : 'to share')];
+                $rows[$k] = $e + ['key' => $k, 'where' => empty($e['shared']) ? (empty($e['rejected']) ? 'personal' : 'personal: not approved')
+                    : (!empty($e['submitted']) ? 'waiting for approval' : (isset($shared[$k]) ? 'shared' : 'to share'))];
             }
             foreach ($shared as $k => $e) {
                 $rows[$k] ??= $e + ['key' => $k, 'where' => 'shared'];
@@ -75,7 +77,7 @@ try {
             foreach ($rows as &$r) {
                 $r['license_label'] = IMG_LICENSES[$r['license'] ?? '']['label'] ?? ($r['license'] ?? '');
                 $r['url'] = 'image.php?key=' . rawurlencode($r['key']) . '&v=' . substr(md5(json_encode($r)), 0, 8);
-                unset($r['shared'], $r['file']);
+                unset($r['shared'], $r['file'], $r['hash'], $r['id'], $r['submitted'], $r['rejected']);
             }
             unset($r);
             uasort($rows, fn($a, $b) => strcasecmp($a['name'] ?? $a['key'], $b['name'] ?? $b['key']));
@@ -101,6 +103,19 @@ try {
             // Returns a preview only; saving is a separate 'save' once the person likes it.
             img_out(gen_image((string) ($in['prompt'] ?? ''), $in['quality'] ?? null));
 
+        case 'send_mine':
+            img_out(images_send_mine() + ['summary' => images_summary()]);
+
+        case 'migrate':
+            img_out(images_migrate_github() + ['summary' => images_summary()]);
+
+        case 'queue':
+            img_out(['queue' => images_queue()]);
+
+        case 'review':
+            images_review((int) ($in['id'] ?? 0), !empty($in['approve']), (string) ($in['note'] ?? ''));
+            img_out(['queue' => images_queue(), 'summary' => images_summary()]);
+
         case 'delete':
             image_delete((string) ($in['key'] ?? ''));
             img_out(['ok' => true, 'image' => image_lookup((string) $in['key'])]);
@@ -117,6 +132,6 @@ try {
         default:
             img_out(['error' => 'Unknown action'], 400);
     }
-} catch (ImageError | AdbError $e) {
+} catch (ImageError | AdbError | LibraryError $e) {
     img_out(['error' => $e->getMessage()], 400);
 }

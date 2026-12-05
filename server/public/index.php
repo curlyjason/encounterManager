@@ -15,6 +15,12 @@ declare(strict_types=1);
  *   GET  /api/monsters/get?key=…          one custom monster, with its form answers
  *   GET  /api/ai/status                   whether Claude can read stat blocks here, and today's reads
  *   POST /api/ai/extract                  {kind: url|file|text, url?, data?, media_type?, text?, hint?} → form answers
+ *   POST /api/images/upload               {key, name, license, credit, source, added?, data (base64 WebP)} (admins': approved at once)
+ *   GET  /api/images/sync?since=N         approved images changed after rev N, and your own that are waiting or turned down
+ *   GET  /api/images/file?id=N            the WebP file
+ *   GET  /api/images/queue                images waiting for approval                                   (admin)
+ *   POST /api/images/review               {id, approve: bool, note?}                                    (admin)
+ *   POST /api/images/remove               {key}  take a monster's image out of the collection          (admin)
  *   GET  /api/admin/hashes?kind=monster   key → [hash, retired, name] for every Artisanal Database record   (admin)
  *   POST /api/admin/imports               start an import: {label}                                      (admin)
  *   POST /api/admin/imports/{id}/batch    {monsters: {upsert: [...], retire: [keys]}, spells: {...}}   (admin)
@@ -30,6 +36,7 @@ require __DIR__ . '/../lib/db.php';
 require __DIR__ . '/../lib/auth.php';
 require __DIR__ . '/../lib/custom.php';
 require __DIR__ . '/../lib/ai.php';
+require __DIR__ . '/../lib/images.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -196,6 +203,45 @@ try {
         $owner->execute([$row['owner_id']]);
         $row['owner_name'] = $owner->fetchColumn() ?: null;
         reply(['monster' => $row]);
+    }
+
+    // ---- Monster art ----
+    if ($method === 'POST' && $path === '/api/images/upload') {
+        reply(['image' => img_upload(body(), $user)]);
+    }
+
+    if ($method === 'GET' && $path === '/api/images/sync') {
+        reply(img_sync(max(0, (int) ($_GET['since'] ?? 0)), $user));
+    }
+
+    if ($method === 'GET' && $path === '/api/images/file') {
+        $file = img_file_for((int) ($_GET['id'] ?? 0), $user) ?? fail('No such image', 404);
+        if (ob_get_level()) {
+            ob_end_clean(); // no gzip: WebP is already compressed
+        }
+        header('Content-Type: image/webp');
+        header('Content-Length: ' . filesize($file));
+        header('Cache-Control: private, max-age=31536000, immutable'); // an id's file never changes
+        readfile($file);
+        exit;
+    }
+
+    if ($method === 'GET' && $path === '/api/images/queue') {
+        require_admin($user);
+        reply(['queue' => img_queue()]);
+    }
+
+    if ($method === 'POST' && $path === '/api/images/review') {
+        require_admin($user);
+        $b = body();
+        $row = img_review((int) ($b['id'] ?? 0), !empty($b['approve']), (string) ($b['note'] ?? ''), $user);
+        reply(['status' => $row['status'], 'queue' => img_queue(), 'rev' => current_rev()]);
+    }
+
+    if ($method === 'POST' && $path === '/api/images/remove') {
+        require_admin($user);
+        img_remove((string) (body()['key'] ?? ''), $user);
+        reply(['ok' => true, 'rev' => current_rev()]);
     }
 
     // ---- Reading stat blocks with Claude (anyone with a key, within the daily limit) ----

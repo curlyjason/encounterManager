@@ -29,14 +29,43 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
     <?php if (!$allowed): ?>
         <section class="step"><p>Images can only be managed on the computer running Encounter Manager.</p></section>
     <?php else: ?>
+    <?php require_once __DIR__ . '/lib/library.php'; if (lib_configured()): ?>
+    <p class="intro">Monster art is shared through your group's library: everyone in it sees the same collection, and
+        anyone can add to it. Add art from any stat block (click the picture, or <strong>+ Add art</strong>). An admin's
+        art goes in at once; everyone else's waits for an admin to approve it. Every image is shrunk to 512 px and saved
+        as WebP, so each one is small.</p>
+    <?php else: ?>
     <p class="intro">Monster art is shared: everyone using Encounter Manager sees the same collection, kept with the app on
         GitHub, and anyone can add to it. Add art from any stat block (click the picture, or <strong>+ Add art</strong>).
         Every image is shrunk to 512 px and saved as WebP, so each one is small.</p>
+    <?php endif; ?>
 
     <section class="step" id="sum">
         <h2>Your collection</h2>
         <ul class="checks" id="sum-list"><li class="muted">Loading…</li></ul>
         <p><button id="btn-refresh">Check GitHub for new images</button> <span id="refresh-result" class="muted small"></span></p>
+    </section>
+
+    <section class="step" id="queue" hidden>
+        <h2>Waiting for approval</h2>
+        <p>Art people sent to the library. Approving puts it in everyone's collection on their next sync (it replaces
+            the monster's current art, which the library keeps).</p>
+        <ul id="queue-list" class="queue"></ul>
+        <p id="queue-result" class="result" hidden></p>
+    </section>
+
+    <section class="step" id="send" hidden>
+        <h2>Send your images to the library</h2>
+        <p id="send-text"></p>
+        <p><button id="btn-send" class="primary">Send them</button></p>
+        <p id="send-result" class="result" hidden></p>
+    </section>
+
+    <section class="step" id="migrate" hidden>
+        <h2>Move the GitHub collection to the library</h2>
+        <p id="migrate-text"></p>
+        <p><button id="btn-migrate" class="primary">Copy them to the library</button></p>
+        <p id="migrate-result" class="result" hidden></p>
     </section>
 
     <section class="step" id="share" hidden>
@@ -105,7 +134,13 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
 
     async function summary() {
         S = await api({ action: 'summary' });
-        const items = [
+        const items = S.library ? [
+            `<li class="ok">${plural(S.shared, 'image')} in the library</li>`,
+            `<li class="ok">${plural(S.mine, 'image')} of your own on this computer` + (S.mine ? ` <span class="muted">(${[
+                S.waiting ? `${S.waiting} waiting for approval` : '', S.unsent ? `${S.unsent} not sent yet` : '', `${S.personal} personal`,
+            ].filter(Boolean).join(', ')})</span>` : '') + '</li>',
+            ...S.rejected.map((r) => `<li class="no">${esc(r.name)} wasn't approved: ${esc(r.note)}. It's kept on this computer for you.</li>`),
+        ] : [
             `<li class="ok">${plural(S.shared, 'image')} in the shared collection${S.dev ? ' (images/monsters in this repo)' : ' (from GitHub)'}</li>`,
             `<li class="ok">${plural(S.mine, 'image')} of your own on this computer` +
                 (S.mine ? ` <span class="muted">(${S.to_share} waiting to be shared, ${S.personal} personal)</span>` : '') + '</li>',
@@ -113,8 +148,17 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
         if (!S.can_edit) items.push('<li class="no">Adding images needs PHP’s GD extension with WebP support. You can still see the shared collection.</li>');
         if (S.dev) items.push('<li class="ok">This is the development copy: new shareable images go straight into <code>images/monsters</code>. Commit and push to share them.</li>');
         $('#sum-list').innerHTML = items.join('');
-        $('#share').hidden = S.dev;
+        $('#share').hidden = S.dev || S.library;
         $('#btn-refresh').parentElement.hidden = S.dev; // the dev copy *is* the collection
+        $('#btn-refresh').textContent = S.library ? 'Check the library for new images' : 'Check GitHub for new images';
+        $('#send').hidden = !S.unsent;
+        $('#send-text').textContent = `${plural(S.unsent, 'shareable image')} on this computer ${S.unsent === 1 ? 'was' : 'were'} made before you joined the library. `
+            + (S.admin ? 'Send them and they go straight into the collection.' : 'Send them and an admin will look at them.');
+        $('#migrate').hidden = !S.github_new;
+        $('#migrate-text').textContent = `The GitHub collection has ${plural(S.github_new, 'image')} the library doesn't. `
+            + 'Copy them in once, and everyone in the library gets them (with their credits and licenses).';
+        $('#queue').hidden = !S.admin;
+        if (S.admin) loadQueue();
         $('#import').hidden = !S.dev;
         $('#btn-export').classList.toggle('disabled', !S.to_share);
         $('#btn-export').textContent = S.to_share ? `Download my ${plural(S.to_share, 'new image')} (.zip)` : 'No new images to share yet';
@@ -140,6 +184,63 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
                     ${i.where !== 'shared' ? ` · <em>${esc(i.where)}</em>` : ''}</span></span>
             </li>`).join('') || '<li class="muted">No images yet. Open a stat block and click “+ Add art”.</li>';
     }
+
+    async function loadQueue() {
+        try {
+            const { queue } = await api({ action: 'queue' });
+            drawQueue(queue);
+        } catch (e) { show($('#queue-result'), esc(e.message), false); }
+    }
+    function drawQueue(queue) {
+        $('#queue-list').innerHTML = queue.map((q) => `
+            <li data-id="${q.id}">
+                <img src="${esc(q.url)}" alt="">
+                ${q.current ? `<span class="queue-was"><img src="${esc(q.current)}" alt=""><span class="muted small">now</span></span>` : ''}
+                <span><strong>${esc(q.name || q.key)}</strong>
+                    <span class="muted small">${esc([q.credit, q.license_label].filter(Boolean).join(' · '))}
+                    ${q.source ? ` · <a href="${esc(q.source)}" target="_blank" rel="noopener">source</a>` : ''}
+                    · from ${esc(q.sent_by || 'someone')}${q.current ? ' · replaces the current art' : ''}</span></span>
+                <span class="queue-btns"><button class="primary" data-approve="1">Approve</button><button data-approve="0">Turn down</button></span>
+            </li>`).join('') || '<li class="muted">Nothing waiting.</li>';
+    }
+    $('#queue-list').addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-approve]');
+        if (!b) return;
+        const id = Number(b.closest('li').dataset.id);
+        const approve = b.dataset.approve === '1';
+        let note = '';
+        if (!approve) {
+            note = prompt('Why? (they see this; optional)', '');
+            if (note === null) return;
+        }
+        b.disabled = true;
+        try {
+            const r = await api({ action: 'review', id, approve, note });
+            drawQueue(r.queue);
+            show($('#queue-result'), approve ? '✓ Approved: everyone gets it on their next sync.' : 'Turned down.', true);
+            await credits();
+        } catch (err) { show($('#queue-result'), esc(err.message), false); b.disabled = false; }
+    });
+
+    async function batches(btn, action, resultEl, verb) {
+        btn.disabled = true;
+        const done = [], failed = [];
+        try {
+            for (let left = 1; left > 0;) {
+                const r = await api({ action });
+                done.push(...r.sent);
+                failed.push(...r.failed);
+                left = r.sent.length ? r.left : 0;
+                btn.textContent = `Working… ${done.length} done`;
+            }
+            show(resultEl, `✓ ${verb} ${plural(done.length, 'image')}.${failed.length ? ` <span class="bad">Couldn't: ${esc(failed.join('; '))}</span>` : ''}`, !failed.length);
+            await summary();
+            await credits();
+        } catch (e) { show(resultEl, esc(e.message), false); }
+        btn.disabled = false;
+    }
+    $('#btn-send').onclick = () => batches($('#btn-send'), 'send_mine', $('#send-result'), 'Sent').then(() => { $('#btn-send').textContent = 'Send them'; });
+    $('#btn-migrate').onclick = () => batches($('#btn-migrate'), 'migrate', $('#migrate-result'), 'Copied').then(() => { $('#btn-migrate').textContent = 'Copy them to the library'; });
 
     $('#btn-refresh').onclick = async () => {
         $('#refresh-result').textContent = 'Checking…';
@@ -178,7 +279,9 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
     const folderNote = () => {
         const l = S?.licenses[$('#folder-license').value];
         $('#folder-note').textContent = !l ? 'Only use art you have the right to share. Most pictures found online are copyrighted: choose “Personal use only” for those.'
-            : !l.share ? 'Kept on this computer only.' : 'These go into the shared collection everyone sees.';
+            : !l.share ? 'Kept on this computer only.'
+                : S.library ? (S.admin ? 'These go into the library everyone sees.' : 'These are sent to the library; an admin approves them.')
+                    : 'These go into the shared collection everyone sees.';
     };
     $('#folder-license').addEventListener('change', folderNote);
 

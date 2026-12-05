@@ -75,6 +75,20 @@ function lib_db(): PDO
             updated_at TEXT NULL
         );
     SQL);
+    // Monster art from the library (added after 2.4.0). One row per monster name key; files are fetched when shown.
+    $pdo->exec(<<<SQL
+        CREATE TABLE IF NOT EXISTS images (
+            key     TEXT PRIMARY KEY,
+            id      INTEGER NOT NULL,
+            name    TEXT NOT NULL DEFAULT '',
+            credit  TEXT NOT NULL DEFAULT '',
+            license TEXT NOT NULL DEFAULT '',
+            source  TEXT NOT NULL DEFAULT '',
+            added   TEXT NOT NULL DEFAULT '',
+            hash    TEXT NOT NULL,
+            rev     INTEGER NOT NULL
+        );
+    SQL);
     return $pdo;
 }
 
@@ -183,7 +197,7 @@ function lib_sync(?array $cfg = null): array
         $who = rtrim($cfg['url'], '/') . '|' . substr(hash('sha256', $cfg['key']), 0, 16);
         $full = lib_meta('source') !== $who;
         if ($full) {
-            $pdo->exec('DELETE FROM monsters; DELETE FROM spells; DELETE FROM meta');
+            $pdo->exec('DELETE FROM monsters; DELETE FROM spells; DELETE FROM images; DELETE FROM meta');
             lib_set_meta('source', $who);
         }
         $since = (int) lib_meta('rev', '0');
@@ -210,6 +224,11 @@ function lib_sync(?array $cfg = null): array
             lib_set_meta('rev', (string) $since);
             $pdo->commit();
         } while (!empty($page['more']));
+        try {
+            $n['images'] = lib_sync_images($cfg);
+        } catch (LibraryError) {
+            $n['images'] = 0; // monsters and spells are in; images catch up next time
+        }
         lib_set_meta('synced_at', (string) time());
         return $n + ['rev' => $since, 'full' => $full];
     } catch (Throwable $e) {
@@ -223,6 +242,73 @@ function lib_sync(?array $cfg = null): array
             fclose($lock);
         }
     }
+}
+
+/**
+ * Bring the local list of library images up to date (it has its own rev cursor on the server). Also keeps
+ * this person's own submissions that are waiting or were turned down, in meta 'img_mine'.
+ * Returns how many changed; a library from before images (no /api/images) counts as none.
+ */
+function lib_sync_images(?array $cfg = null): int
+{
+    $cfg ??= lib_config() ?? throw new LibraryError('No library is set up');
+    $pdo = lib_db();
+    try {
+        $page = lib_request('/api/images/sync?since=' . (int) lib_meta('img_rev', '0'), $cfg, 60);
+    } catch (LibraryError $e) {
+        if ($e->getMessage() === 'Not found') {
+            return 0; // the library hasn't been updated for images yet
+        }
+        throw $e;
+    }
+    $put = $pdo->prepare('INSERT OR REPLACE INTO images (key, id, name, credit, license, source, added, hash, rev)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $del = $pdo->prepare('DELETE FROM images WHERE key = ?');
+    $pdo->beginTransaction();
+    foreach ($page['images'] ?? [] as $r) {
+        if (!empty($r['removed'])) {
+            $del->execute([$r['key']]);
+        } else {
+            $put->execute([$r['key'], (int) $r['id'], $r['name'] ?? '', $r['credit'] ?? '', $r['license'] ?? '', $r['source'] ?? '',
+                $r['added'] ?? '', $r['hash'], (int) $r['rev']]);
+        }
+    }
+    lib_set_meta('img_rev', (string) (int) $page['next']);
+    lib_set_meta('img_mine', json_encode($page['mine'] ?? []));
+    $pdo->commit();
+    return count($page['images'] ?? []);
+}
+
+/** The library's images, key => row. */
+function lib_images(): array
+{
+    $out = [];
+    foreach (lib_db()->query('SELECT * FROM images') as $r) {
+        $out[$r['key']] = $r;
+    }
+    return $out;
+}
+
+/** A file from the library (an image), as bytes. */
+function lib_fetch_raw(string $path, int $timeout = 30): string
+{
+    $cfg = lib_config() ?? throw new LibraryError('No library is set up');
+    $ch = curl_init(rtrim((string) $cfg['url'], '/') . $path);
+    curl_setopt_array($ch, [
+        CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $cfg['key']],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT        => $timeout,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS      => 3,
+    ]);
+    $raw = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    if ($raw === false || $code !== 200) {
+        throw new LibraryError("Couldn't get that from the library (HTTP $code)");
+    }
+    return (string) $raw;
 }
 
 /** For Setup and the app: is it set up, when did it last sync, how much is here. Never includes the key. */
