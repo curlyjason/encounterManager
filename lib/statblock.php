@@ -34,7 +34,7 @@ function adb_by_ref(string $ref): ?array
     static $index = null;
     if ($index === null) {
         $index = [];
-        foreach (adb_monsters() as $m) {
+        foreach (adb_monsters(true) as $m) {
             if (!empty($m['ref'])) {
                 $index[$m['ref']] = $m;
             }
@@ -69,6 +69,10 @@ function guess_ref(array $c): ?string
 /** Markdown for an "adb:" ref, with the top "# Name" heading taken off (the view shows its own header). */
 function adb_markdown(string $ref): ?string
 {
+    if (lib_configured()) {
+        $md = lib_markdown(substr($ref, 4));
+        return $md === null ? null : trim((string) preg_replace('~\A\s*#\s+[^\n]*\n~', '', $md));
+    }
     $cfg = adb_config();
     if (!$cfg) {
         return null;

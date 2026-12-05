@@ -33,7 +33,14 @@ return [
     //     'url'  => 'http://localhost/5e_artisanal_database',
     // ],
 
-    // Monster database in Notion (optional; not used for monster search while 'adb' is set).
+    // A shared library server (see server/README.md) that monsters and spells sync from (optional).
+    // Set it in Setup ("Shared monster library"). While it's set, it's used instead of 'adb' for monsters and spells.
+    // 'library' => [
+    //     'url' => 'https://library.example.com',
+    //     'key' => 'eml_…',   // your own key, from whoever runs the library
+    // ],
+
+    // Monster database in Notion (optional; not used for monster search while 'adb' or 'library' is set).
     'monsters' => [
         'data_source' => '00000000-0000-0000-0000-000000000000',
         'database'    => '00000000-0000-0000-0000-000000000000',

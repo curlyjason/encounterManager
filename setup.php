@@ -103,6 +103,30 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
         <p id="save-done" hidden><a class="button primary" href="./">Open Encounter Manager →</a></p>
     </section>
 
+    <!-- Optional: shared library -->
+    <section class="step locked" id="step-library">
+        <h2><span class="num">+</span> Shared monster library <span class="muted small">optional</span></h2>
+        <p>If someone runs an <strong>Encounter Manager library</strong> for your group, it gives you all the 5e Artisanal
+            Database's monsters and spells, plus the group's custom monsters, without needing the database on this computer.
+            You'll need its address and your own library key from whoever runs it.</p>
+        <div class="col-grid" style="margin:8px 0">
+            <label for="lib-url">Library address</label>
+            <input id="lib-url" type="url" placeholder="https://library.example.com" autocomplete="off" spellcheck="false">
+            <div class="note"></div>
+            <label for="lib-key">Your library key</label>
+            <input id="lib-key" type="password" placeholder="eml_…" autocomplete="off" spellcheck="false">
+            <div class="note" id="lib-key-saved" hidden>A key is already saved. Leave the box empty to keep it.</div>
+        </div>
+        <p><button id="btn-lib-save" class="primary">Connect and sync</button></p>
+        <p id="lib-result" class="result" hidden></p>
+        <p id="lib-on" class="small" hidden><button id="btn-lib-sync">Sync now</button>
+            <button id="btn-lib-remove" class="linkish">Stop using the library</button>
+            <span class="muted">(monster search goes back to the folder below, or Notion)</span></p>
+        <p class="muted small">The app copies the library to this computer and checks for changes each time you open it,
+            so it keeps working without internet. While the library is in use, it's where monsters and spells come from;
+            a 5e Artisanal Database folder below is then only used for links to its own pages.</p>
+    </section>
+
     <!-- Optional: 5eADB -->
     <section class="step locked" id="step-adb">
         <h2><span class="num">+</span> Monsters from the 5e Artisanal Database <span class="muted small">optional</span></h2>

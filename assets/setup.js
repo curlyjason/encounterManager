@@ -226,6 +226,49 @@
         }
     }
 
+    // ---- optional: shared library ------------------------------------------
+    function libSummary(l) {
+        if (!l.configured) return '';
+        const when = l.synced_at ? new Date(l.synced_at * 1000).toLocaleString() : 'never';
+        return `Connected to ${esc(l.url)}${l.user ? ` as ${esc(l.user)}` : ''}: ${l.monsters.toLocaleString()} monsters`
+            + `${l.custom ? ` (${l.custom} custom)` : ''} and ${l.spells.toLocaleString()} spells. Last synced ${esc(when)}.`;
+    }
+    function renderLibrary() {
+        const l = st.status.library;
+        $('#lib-on').hidden = !l.configured;
+        $('#lib-key-saved').hidden = !l.configured;
+        if (l.configured && !$('#lib-url').value) $('#lib-url').value = l.url;
+        done('#step-library', l.configured);
+    }
+    async function libAction(btn, busy, action, body, msg) {
+        const label = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = busy;
+        try {
+            const r = await api(action, body);
+            st.status = await api('status');
+            $('#back-link').hidden = !st.status.configured;
+            renderLibrary();
+            show($('#lib-result'), msg(r), true);
+        } catch (e) {
+            show($('#lib-result'), esc(e.message), false);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = label;
+        }
+    }
+    $('#btn-lib-save').addEventListener('click', () => libAction($('#btn-lib-save'), 'Connecting… (the first sync takes a moment)',
+        'save_library', { url: $('#lib-url').value, key: $('#lib-key').value }, (r) => {
+            $('#lib-key').value = '';
+            return '✓ ' + libSummary(r.library);
+        }));
+    $('#btn-lib-sync').addEventListener('click', () => libAction($('#btn-lib-sync'), 'Syncing…', 'sync_library', {},
+        (r) => `✓ ${r.sync.monsters + r.sync.spells ? `${r.sync.monsters} monsters and ${r.sync.spells} spells updated.` : 'Already up to date.'} ${libSummary(r.library)}`));
+    $('#btn-lib-remove').addEventListener('click', () => libAction($('#btn-lib-remove'), 'Removing…', 'remove_library', {}, () => {
+        $('#lib-url').value = '';
+        return 'Stopped using the library. Its key is forgotten.';
+    }));
+
     // ---- optional: 5e Artisanal Database -----------------------------------
     function renderAdb() {
         const on = !!st.status.adb;
@@ -405,6 +448,9 @@
         const ok = renderRequirements();
         unlock('#step-token', ok);
         unlock('#step-adb', ok);
+        unlock('#step-library', ok);
+        renderLibrary();
+        if (st.status.library.configured) show($('#lib-result'), libSummary(st.status.library), true);
         unlock('#step-gen', ok);
         renderGen();
         if (ok && st.status.gen.configured) genConnect(); // show the saved model and quality

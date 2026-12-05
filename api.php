@@ -284,8 +284,9 @@ try {
                 'conditions' => CONDITIONS,
                 'kinds'      => KINDS,
                 'notion'     => notion_configured(),
-                // Where monster search looks: the local 5e Artisanal Database if set up, else Notion.
-                'monster_source' => adb_configured() ? 'adb' : (notion_configured() && !empty(app_config()['monsters']) ? 'notion' : null),
+                // Where monster search looks: the shared library, else a local 5e Artisanal Database, else Notion.
+                'monster_source' => lib_configured() ? 'library' : (adb_configured() ? 'adb' : (notion_configured() && !empty(app_config()['monsters']) ? 'notion' : null)),
+                'library'    => lib_status(),
                 'campaigns'  => campaigns(),
                 'difficulty_scale' => (float) setting('difficulty_scale', DEFAULT_DIFFICULTY_SCALE),
             ]);
@@ -431,6 +432,11 @@ try {
                 $c['cr'] = $c['cr'] === null ? null : (float) $c['cr'];
             }
             echo json_encode(statblock_data($c, clean_ref($in['ref'] ?? null)), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            break;
+
+        case 'library_sync':
+            // The app asks on opening when the last sync is old (or the person clicks Sync).
+            echo json_encode(lib_sync() + ['status' => lib_status()]);
             break;
 
         case 'spell_names':
@@ -771,6 +777,8 @@ try {
     fail($e->getMessage(), 400);
 } catch (AdbError $e) {
     fail('5e Artisanal Database: ' . $e->getMessage(), 500);
+} catch (LibraryError $e) {
+    fail('Library: ' . $e->getMessage(), 502);
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();

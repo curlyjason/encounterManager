@@ -121,6 +121,7 @@ try {
                 'campaigns'    => $camps,
                 'monsters'     => $m ? ['data_source' => $m['data_source'] ?? null, 'columns' => $m['columns'] ?? null] : null,
                 'adb'          => adb_config() ? ['path' => adb_config()['path']] : null,
+                'library'      => lib_status(),
                 'gen'          => gen_public(),
             ]);
 
@@ -160,6 +161,41 @@ try {
             unset($cfg['image_gen']);
             save_config($cfg + ['notion_token' => '', 'campaigns' => []]);
             out(['ok' => true, 'gen' => gen_public()]);
+
+        // ---- The shared library (monsters and spells from a server everyone syncs from). Key never sent back. ----
+        case 'save_library':
+            $cfg = app_config();
+            $url = rtrim(trim((string) ($in['url'] ?? '')), '/');
+            $key = trim((string) ($in['key'] ?? '')) ?: (string) ($cfg['library']['key'] ?? '');
+            if ($url === '' || $key === '') {
+                bad('Fill in the library’s address and your key');
+            }
+            try {
+                $me = lib_check($url, $key);
+            } catch (LibraryError $e) {
+                bad($e->getMessage());
+            }
+            $cfg['library'] = ['url' => $url, 'key' => $key, 'user' => $me['name'], 'name' => $me['library'] ?? ''];
+            save_config($cfg + ['notion_token' => '', 'campaigns' => []]);
+            try {
+                $sync = lib_sync($cfg['library']);
+            } catch (LibraryError $e) {
+                bad('Saved, but the first sync failed: ' . $e->getMessage());
+            }
+            out(['ok' => true, 'me' => $me, 'sync' => $sync, 'library' => lib_status($cfg['library'])]);
+
+        case 'sync_library':
+            try {
+                out(['sync' => lib_sync(), 'library' => lib_status()]);
+            } catch (LibraryError $e) {
+                bad($e->getMessage());
+            }
+
+        case 'remove_library':
+            $cfg = app_config();
+            unset($cfg['library']);
+            save_config($cfg + ['notion_token' => '', 'campaigns' => []]);
+            out(['ok' => true, 'library' => ['configured' => false]]);
 
         // ---- 5e Artisanal Database (monster search from a local folder; separate from the Notion steps) ----
         case 'find_adb':
@@ -227,7 +263,7 @@ try {
             if (!empty($old['allow_remote_setup'])) {
                 $cfg['allow_remote_setup'] = true;
             }
-            foreach (['adb', 'image_gen'] as $keep) { // set in their own Setup sections
+            foreach (['adb', 'image_gen', 'library'] as $keep) { // set in their own Setup sections
                 if (!empty($old[$keep])) {
                     $cfg[$keep] = $old[$keep];
                 }

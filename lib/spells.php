@@ -21,6 +21,10 @@ function spell_norm(string $name): string
 /** All spells, grouped by normalized name: [norm => [ [source, name, level, …], … ]]. */
 function adb_spells(): array
 {
+    if (lib_configured()) {
+        static $lib = null;
+        return $lib ??= lib_spells('spell_norm');
+    }
     $cfg = adb_config() ?? throw new AdbError('The 5e Artisanal Database is not set up');
     $root = rtrim($cfg['path'], '/\\');
     $json = "$root/spells/spells.json";

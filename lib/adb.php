@@ -12,6 +12,7 @@ declare(strict_types=1);
  * The merged list is cached in data/adb-monsters.json and rebuilt when any of those files change.
  */
 require_once __DIR__ . '/notion.php'; // app_config(), format_cr()
+require_once __DIR__ . '/library.php'; // the shared library, which takes over from a local folder when set up
 
 const ADB_CACHE = __DIR__ . '/../data/adb-monsters.json';
 
@@ -27,9 +28,10 @@ function adb_config(): ?array
     return is_array($a) && !empty($a['path']) ? $a : null;
 }
 
+/** Is there somewhere to get 5eADB monsters and spells from: the shared library or a local folder? */
 function adb_configured(): bool
 {
-    return adb_config() !== null;
+    return lib_configured() || adb_config() !== null;
 }
 
 /** Is this folder a 5eADB? Returns its real path, or throws with a reason. */
@@ -93,9 +95,16 @@ function adb_js_array(string $file): array
     return $rows;
 }
 
-/** Every monster in the 5eADB (cached), each ['name','cr','ac','hp','init','type','source','link','legendary']. */
-function adb_monsters(): array
+/**
+ * Every monster in the 5eADB (cached), each ['name','cr','ac','hp','init','type','source','link','ref','legendary'].
+ * From the shared library when one is set up; $withRetired adds monsters that have left the database since
+ * (for the stat blocks of encounters that already use them).
+ */
+function adb_monsters(bool $withRetired = false): array
 {
+    if (lib_configured()) {
+        return lib_monsters($withRetired);
+    }
     $cfg = adb_config();
     if (!$cfg) {
         throw new AdbError('The 5e Artisanal Database is not set up');

@@ -101,6 +101,20 @@
         return json;
     }
 
+    async function syncLibrary(quiet) {
+        try {
+            // Not api(): being offline at the table isn't worth an error message.
+            const res = await fetch('api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'library_sync' }) });
+            const r = await res.json();
+            if (!res.ok || r.error) throw new Error(r.error);
+            const n = r.monsters + r.spells;
+            if (n && !(quiet && r.full)) toast(`Library: ${r.monsters} monster${r.monsters === 1 ? '' : 's'} and ${r.spells} spell${r.spells === 1 ? '' : 's'} updated`, 'ok');
+        } catch (e) {
+            // Offline or the library is down: keep using the copy we have.
+            if (!quiet) toast(e.message || 'Couldn’t reach the library');
+        }
+    }
+
     function toast(msg, kind = 'error') {
         const t = $('#toast');
         t.textContent = msg;
@@ -925,8 +939,10 @@
         $('#campaign').insertAdjacentHTML('beforeend',
             meta.campaigns.map((c) => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join(''));
         $('#monster-q').disabled = !meta.monster_source;
-        $('#monster-q').placeholder = meta.monster_source === 'adb'
-            ? 'Search monsters in the 5e Artisanal Database…' : 'Search monsters in Notion…';
+        $('#monster-q').placeholder = { library: 'Search monsters in the library…', adb: 'Search monsters in the 5e Artisanal Database…' }[meta.monster_source]
+            || 'Search monsters in Notion…';
+        // Catch up with the shared library in the background (only what changed since last time).
+        if (meta.library?.configured && meta.library.stale) syncLibrary(true);
         $('#notion-off').hidden = meta.notion;
         await loadList();
         let last = null;
