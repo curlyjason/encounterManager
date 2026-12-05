@@ -85,3 +85,17 @@ a.button {
 .credits strong { display: block; }
 a.button.disabled { opacity: .45; pointer-events: none; }
 #import-form { flex-wrap: wrap; align-items: center; }
+
+/* Shared library: people and invites */
+#lib-join h3 { margin-top: 10px; }
+#lib-manual { margin: 8px 0; }
+#lib-manual summary { cursor: pointer; color: var(--muted); }
+table.people { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.people th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--line); }
+table.people td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.people td:last-child { text-align: right; white-space: nowrap; }
+table.people tr.off td:not(:last-child) { color: var(--muted); text-decoration: line-through; }
+table.people button { font-size: 12px; padding: 3px 8px; }
+ul.plain { list-style: none; padding: 0; margin: 0; font-size: 13px; }
+ul.plain li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.invite-out { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }

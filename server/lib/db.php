@@ -55,6 +55,22 @@ function ldb(): PDO
             last_seen  TEXT    NULL
         );
 
+        -- One-time invites: an admin makes one, the person pastes it into their app, which trades it for a key.
+        -- user_id set = a new key for an existing person (their old key stops working when it's used).
+        CREATE TABLE IF NOT EXISTS invites (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            code_hash  TEXT    NOT NULL UNIQUE,
+            name       TEXT    NOT NULL,
+            role       TEXT    NOT NULL DEFAULT 'member',
+            user_id    INTEGER NULL REFERENCES users(id),
+            created_by INTEGER NULL REFERENCES users(id),
+            created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+            expires_at TEXT    NOT NULL,
+            used_at    TEXT    NULL,
+            used_by    INTEGER NULL REFERENCES users(id),
+            cancelled  INTEGER NOT NULL DEFAULT 0
+        );
+
         CREATE TABLE IF NOT EXISTS imports (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             label      TEXT    NOT NULL DEFAULT '',

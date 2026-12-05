@@ -164,18 +164,25 @@ try {
 
         // ---- The shared library (monsters and spells from a server everyone syncs from). Key never sent back. ----
         case 'save_library':
+            // Either an invite link (most people), or an address and key (whoever set the library up).
             $cfg = app_config();
-            $url = rtrim(trim((string) ($in['url'] ?? '')), '/');
-            $key = trim((string) ($in['key'] ?? '')) ?: (string) ($cfg['library']['key'] ?? '');
-            if ($url === '' || $key === '') {
-                bad('Fill in the library’s address and your key');
-            }
             try {
-                $me = lib_check($url, $key);
+                if (trim((string) ($in['invite'] ?? '')) !== '') {
+                    $r = lib_redeem((string) $in['invite']);
+                    [$url, $key] = [$r['url'], $r['key']];
+                    $me = ['name' => $r['name'], 'role' => $r['role'], 'library' => $r['library']];
+                } else {
+                    $url = rtrim(trim((string) ($in['url'] ?? '')), '/');
+                    $key = trim((string) ($in['key'] ?? '')) ?: (string) ($cfg['library']['key'] ?? '');
+                    if ($url === '' || $key === '') {
+                        bad('Paste your invite link, or fill in the library’s address and your key');
+                    }
+                    $me = lib_check($url, $key);
+                }
             } catch (LibraryError $e) {
                 bad($e->getMessage());
             }
-            $cfg['library'] = ['url' => $url, 'key' => $key, 'user' => $me['name'], 'name' => $me['library'] ?? ''];
+            $cfg['library'] = ['url' => $url, 'key' => $key, 'user' => $me['name'], 'role' => $me['role'] ?? 'member', 'name' => $me['library'] ?? ''];
             save_config($cfg + ['notion_token' => '', 'campaigns' => []]);
             try {
                 $sync = lib_sync($cfg['library']);
@@ -190,6 +197,36 @@ try {
             } catch (LibraryError $e) {
                 bad($e->getMessage());
             }
+
+        // ---- People who can use the library (admins only; the library server checks too) ----
+        case 'library_people':
+        case 'library_invite':
+        case 'library_cancel_invite':
+        case 'library_update_user':
+            if (!lib_configured()) {
+                bad('Connect to the library first');
+            }
+            try {
+                $r = match ($in['action']) {
+                    'library_people'        => lib_request('/api/admin/people'),
+                    'library_invite'        => lib_request('/api/admin/invites', null, 20, array_filter([
+                        'name'    => (string) ($in['name'] ?? ''),
+                        'role'    => !empty($in['admin']) ? 'admin' : 'member',
+                        'user_id' => isset($in['user_id']) ? (int) $in['user_id'] : null,
+                    ], fn($v) => $v !== null)),
+                    'library_cancel_invite' => lib_request('/api/admin/invites/' . (int) ($in['id'] ?? 0) . '/cancel', null, 20, []),
+                    'library_update_user'   => lib_request('/api/admin/users/' . (int) ($in['id'] ?? 0), null, 20,
+                        array_intersect_key($in, ['role' => 1, 'disabled' => 1])),
+                };
+            } catch (LibraryError $e) {
+                bad($e->getMessage());
+            }
+            $cfg = app_config();
+            if (($cfg['library']['role'] ?? null) !== 'admin') {
+                $cfg['library']['role'] = 'admin'; // only admins get this far: remember it so Setup shows People
+                save_config($cfg + ['notion_token' => '', 'campaigns' => []]);
+            }
+            out($r);
 
         case 'remove_library':
             $cfg = app_config();

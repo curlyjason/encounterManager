@@ -19,7 +19,11 @@ PHP 8.1+ with pdo_sqlite (and zlib for compressed responses). Any cheap PHP host
    php bin/user.php add "Your Name" --admin
    ```
 
-   Add other people the same way without `--admin`. Each key is shown once.
+   After that, add people from the app instead: connect to the library in **⚙ Setup → Shared monster library**
+   with your admin key, and a **People** list appears there. **Invite someone** makes a one-time link (good for
+   7 days) that they paste into their own Setup; their app trades it for a key of its own, so nobody has to
+   pass keys around. **New link** does the same for someone who lost their key or has a new computer, and
+   **Turn off** stops someone's access. (`bin/user.php` still works for all of this from the command line.)
 
 ## Load and update the 5e Artisanal Database
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 /**
  * The shared library's web API. Every request needs a library key (see bin/user.php).
  *
+ *   POST /api/redeem                      {invite} → a new key for whoever was invited             (no key needed)
+ *   GET  /invite/<code>                   a page saying to paste the link into Encounter Manager   (no key needed)
  *   GET  /api/me                          who the key belongs to
  *   GET  /api/status                      current rev and counts
  *   GET  /api/sync?since=N&limit=500      monsters and spells changed after rev N, oldest change first
@@ -11,6 +13,10 @@ declare(strict_types=1);
  *   POST /api/admin/imports               start an import: {label}                                      (admin)
  *   POST /api/admin/imports/{id}/batch    {monsters: {upsert: [...], retire: [keys]}, spells: {...}}   (admin)
  *   POST /api/admin/imports/{id}/finish                                                                (admin)
+ *   GET  /api/admin/people                everyone with access, and invites not used yet                 (admin)
+ *   POST /api/admin/invites               {name, role, user_id?} → a one-time invite link               (admin)
+ *   POST /api/admin/invites/{id}/cancel                                                                (admin)
+ *   POST /api/admin/users/{id}            {role?, disabled?}                                           (admin)
  *
  * Run locally:  php -S 127.0.0.1:8790 -t server/public server/public/index.php
  */
@@ -57,11 +63,48 @@ function require_admin(array $user): void
 }
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-$path = '/' . trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
+$fullPath = '/' . trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
 // Installed in a subfolder (https://example.com/library/api/...): only the part from /api on matters.
-$path = preg_replace('~^.*?(?=/api(/|$))~', '', $path);
+$path = preg_replace('~^.*?(?=/api(/|$))~', '', $fullPath);
+
+/** This library's own address, for invite links: https://host[/subfolder] */
+function library_base_url(string $fullPath): string
+{
+    $https = ($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off'
+        || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https' || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+    $prefix = preg_match('~^(.*?)/(api|invite)(/|$)~', $fullPath, $m) ? $m[1] : '';
+    return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $prefix;
+}
+
+// Someone opened an invite link in a browser: tell them where it goes. (Opening it doesn't use it up.)
+if ($method === 'GET' && preg_match('~/invite/(emi_[0-9a-f]{32})$~', $fullPath)) {
+    header('Content-Type: text/html; charset=utf-8');
+    $name = htmlspecialchars(library_config()['name'], ENT_QUOTES);
+    echo <<<HTML
+        <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+        <title>Invite to {$name}</title>
+        <style>body{font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:3em auto;padding:0 1em;color:#222}
+        code{background:#f2eefb;padding:2px 5px;border-radius:4px}</style></head><body>
+        <h1>You're invited to {$name}</h1>
+        <p>This link is for <strong>Encounter Manager</strong>. Copy this page's address, then in Encounter Manager open
+        <strong>⚙ Setup</strong> → <strong>Shared monster library</strong>, paste it into <em>Have an invite?</em> and click
+        <strong>Join</strong>.</p>
+        <p>The link works once and expires after a week.</p></body></html>
+        HTML;
+    exit;
+}
 
 try {
+    if ($method === 'POST' && $path === '/api/redeem') {
+        $code = (string) (body()['invite'] ?? '');
+        if (!preg_match('~(emi_[0-9a-f]{32})~', $code, $m)) {
+            fail('That doesn’t look like an invite. Paste the whole link you were sent.');
+        }
+        $r = redeem_invite($m[1]);
+        reply(['key' => $r['key'], 'name' => $r['name'], 'role' => $r['role'], 'library' => library_config()['name'],
+            'url' => library_base_url($fullPath)]);
+    }
+
     $user = user_for_key(request_key()) ?? fail('A valid library key is needed', 401);
 
     if ($method === 'GET' && $path === '/api/me') {
@@ -174,6 +217,41 @@ try {
             throw $e;
         }
         reply($counts + ['rev' => current_rev()]);
+    }
+
+    if ($method === 'GET' && $path === '/api/admin/people') {
+        require_admin($user);
+        reply(people() + ['me' => $user['id']]);
+    }
+
+    if ($method === 'POST' && $path === '/api/admin/invites') {
+        require_admin($user);
+        $b = body();
+        $userId = isset($b['user_id']) ? (int) $b['user_id'] : null;
+        $name = (string) ($b['name'] ?? '');
+        $role = (string) ($b['role'] ?? 'member');
+        if ($userId) { // a new key for someone who already has access (lost it, or a new computer)
+            $st = ldb()->prepare('SELECT name, role FROM users WHERE id = ?');
+            $st->execute([$userId]);
+            $u = $st->fetch() ?: fail('No such person', 404);
+            [$name, $role] = [$u['name'], $u['role']];
+        }
+        $inv = make_invite($name, $role, $user['id'], $userId);
+        reply(['id' => $inv['id'], 'name' => $name, 'role' => $role, 'expires_at' => $inv['expires_at'],
+            'link' => library_base_url($fullPath) . '/invite/' . $inv['code']]);
+    }
+
+    if ($method === 'POST' && preg_match('~^/api/admin/invites/(\d+)/cancel$~', $path, $m)) {
+        require_admin($user);
+        ldb()->prepare('UPDATE invites SET cancelled = 1 WHERE id = ? AND used_at IS NULL')->execute([(int) $m[1]]);
+        reply(people() + ['me' => $user['id']]);
+    }
+
+    if ($method === 'POST' && preg_match('~^/api/admin/users/(\d+)$~', $path, $m)) {
+        require_admin($user);
+        $b = body();
+        update_person((int) $m[1], array_intersect_key($b, ['role' => 1, 'disabled' => 1]), $user['id']);
+        reply(people() + ['me' => $user['id']]);
     }
 
     fail('Not found', 404);

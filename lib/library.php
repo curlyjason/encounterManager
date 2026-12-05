@@ -92,14 +92,25 @@ function lib_set_meta(string $key, string $value): void
         ->execute([$key, $value]);
 }
 
-/** One request to the library server. $cfg lets Setup try a address and key before saving them. */
-function lib_request(string $path, ?array $cfg = null, int $timeout = 60): array
+/**
+ * One request to the library server. $cfg lets Setup try an address and key before saving them
+ * (a $cfg without 'key' sends none, for redeeming an invite). $body makes it a POST.
+ */
+function lib_request(string $path, ?array $cfg = null, int $timeout = 60, ?array $body = null): array
 {
     $cfg ??= lib_config() ?? throw new LibraryError('No library is set up');
     $url = rtrim((string) $cfg['url'], '/') . $path;
+    $headers = ['Accept: application/json'];
+    if (!empty($cfg['key'])) {
+        $headers[] = 'Authorization: Bearer ' . $cfg['key'];
+    }
     $ch = curl_init($url);
+    if ($body !== null) {
+        $headers[] = 'Content-Type: application/json';
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE));
+    }
     curl_setopt_array($ch, [
-        CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $cfg['key'], 'Accept: application/json'],
+        CURLOPT_HTTPHEADER     => $headers,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_TIMEOUT        => $timeout,
@@ -122,6 +133,24 @@ function lib_request(string $path, ?array $cfg = null, int $timeout = 60): array
         throw new LibraryError($code === 401 ? 'The library didn’t accept that key' : (string) ($data['error'] ?? "HTTP $code"));
     }
     return $data;
+}
+
+/**
+ * Join a library with an invite link (https://library.example.com/invite/emi_…).
+ * Returns ['url', 'key', 'name', 'role', 'library']; the key is only ever sent this once.
+ */
+function lib_redeem(string $invite): array
+{
+    $invite = trim($invite);
+    if (!preg_match('~^(https?://.+?)/invite/(emi_[0-9a-f]{32})/?$~i', $invite, $m)) {
+        throw new LibraryError('Paste the whole invite link you were sent (it starts with https:// and has /invite/ in it)');
+    }
+    $r = lib_request('/api/redeem', ['url' => $m[1]], 20, ['invite' => $m[2]]);
+    if (empty($r['key'])) {
+        throw new LibraryError('The library didn’t send a key back');
+    }
+    return ['url' => rtrim($m[1], '/'), 'key' => $r['key'], 'name' => $r['name'] ?? '',
+        'role' => $r['role'] ?? 'member', 'library' => $r['library'] ?? ''];
 }
 
 /** Who a library address and key belong to: ['name', 'role', 'library']. Throws if they don't work. */
@@ -209,6 +238,7 @@ function lib_status(?array $cfg = null): array
         'configured' => true,
         'url'        => $cfg['url'],
         'user'       => $cfg['user'] ?? null,
+        'role'       => $cfg['role'] ?? null,
         'synced_at'  => $synced === null ? null : (int) $synced,
         'stale'      => $synced === null || time() - (int) $synced > LIB_AUTO_SYNC_AFTER,
         'monsters'   => (int) $pdo->query('SELECT COUNT(*) FROM monsters WHERE retired = 0')->fetchColumn(),
