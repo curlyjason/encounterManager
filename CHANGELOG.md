@@ -4,6 +4,34 @@ Each release lists what changed. Newest first.
 
 <!-- new releases go below this line -->
 
+## 2.4.0 — 2026-12-05
+
+### New: a shared monster library
+
+A group can now share one library of monsters and spells, kept on a small server run by one of you. Everyone's copy of Encounter Manager syncs from it, so you all see the same monsters, the same spells and each other's custom monsters.
+
+- To join, ask whoever runs the library for an **invite link**. Open **⚙ Setup → Shared monster library**, paste the link into **Have an invite?** and click **Join**. Your copy downloads the library (a minute the first time) and keeps itself up to date after that.
+- Whoever runs the library adds people from the **People** list in the same place: **Invite someone** makes a one-time link that's good for 7 days.
+- Not in a group? Nothing changes: the 5e Artisanal Database on your computer works as before.
+
+### New: custom monsters
+
+Open **Custom monsters** in the sidebar (it needs a shared library).
+
+- **+ New monster** opens a form: name, type, AC, HP, ability scores, traits, actions and the rest, with the stat block drawn as you type. **Save to the library** and it's in monster search straight away.
+- Prefer writing the stat block yourself? The **Markdown** tab takes the same format as the 5e Artisanal Database.
+- **Add from files…** takes the `.js` and `.md` stat block files you already have, many at once.
+- Each monster is shared with **Everyone in the library** or kept to **Only me**. Only the person who made a monster (or an admin) can change it; others can make their own copy.
+- Custom monsters' stat blocks have an **Edit** link back to the form.
+
+### New: read a stat block with Claude
+
+On the **Custom monsters** page, **Read with Claude…** copies a monster for you from a **screenshot or photo** (paste it with ⌘V / Ctrl+V), a **PDF**, a **web page** or **pasted text**. It fills in the form; you check it and save.
+
+- It uses the library's Anthropic account, so you don't need one of your own. There's a limit of 20 reads a day per person.
+- Monsters it reads start as **Only me**. Share them only if they're yours or openly licensed.
+- Pages you have to sign in to (like D&D Beyond) won't work: take a screenshot instead.
+
 ## 2.3.1 — 2026-11-25
 
 ### New
