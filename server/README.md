@@ -25,6 +25,14 @@ PHP 8.1+ with pdo_sqlite (and zlib for compressed responses). Any cheap PHP host
    pass keys around. **New link** does the same for someone who lost their key or has a new computer, and
    **Turn off** stops someone's access. (`bin/user.php` still works for all of this from the command line.)
 
+## Monster art
+
+The library also holds the group's monster art (512 px WebP files in `<data_dir>/images/`). People add art from
+any stat block in their app; an admin's goes in at once, everyone else's waits on the **Monster images** page,
+where admins approve or turn it down. Approved art reaches everyone on their next sync. "Personal use only" art
+never leaves the computer it was added on. To start the collection from the app's GitHub art, an admin opens
+**Monster images** and clicks **Copy them to the library** (until then, copies keep showing the GitHub art).
+
 ## Reading stat blocks with Claude (optional)
 
 People can have Claude copy a monster from a web page, a PDF, a screenshot or pasted text into the custom
@@ -47,6 +55,21 @@ monster form. It uses **your** Anthropic API key, so nobody else needs an AI acc
        'model'         => 'claude-opus-5-5', // optional
    ],
    ```
+
+**AI-drawn monster art (optional).** Add your OpenAI key too, and everyone's **+ Add art → Generate with AI**
+uses it, so they don't need an OpenAI account of their own:
+
+```php
+'ai' => [
+    'anthropic_key'        => 'sk-ant-…',
+    'openai_key'           => 'sk-…',      // from platform.openai.com/api-keys
+    'image_daily_limit'    => 10,          // pictures per member per day (admins have no limit); optional
+    'image_member_quality' => 'medium',    // the best quality members can pick: low (~1¢), medium (~5¢), high (~20¢)
+],
+```
+
+The newest `gpt-image` model the key can use is picked automatically (set `'image_model'` to choose one).
+Generated art still goes through approval like any other.
 
 Each read is logged in the `ai_usage` table (who, what, tokens). A screenshot of one stat block costs a few
 cents; a PDF costs more per page. `public/.user.ini` raises PHP's upload limit to 40 MB for PDFs.

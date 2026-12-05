@@ -121,8 +121,9 @@
             const i = d.image;
             const credit = [i.credit, i.license_label].filter(Boolean).join(' · ');
             bits.push(`<span>Art: ${esc(credit || 'no credit given')}${i.source ? ` · <a href="${esc(i.source)}" target="_blank" rel="noopener">source</a>` : ''}`
-                + `${i.where === 'mine' && !i.shared ? ' · <em>only on this computer</em>' : ''}${i.pending ? ' · <em>not shared yet</em>' : ''}</span>`);
-            if (i.where === 'mine' || window.SB_DEV) bits.push('<button class="linkish" data-act="remove-art">Remove art</button>');
+                + `${i.where === 'mine' && !i.shared ? ` · <em>only on this computer${i.rejected ? ` (not approved: ${esc(i.rejected)})` : ''}</em>` : ''}`
+                + `${i.waiting ? ' · <em>waiting for an admin to approve it</em>' : i.pending ? ' · <em>not shared yet</em>' : ''}</span>`);
+            if (i.where === 'mine' || window.SB_REMOVE) bits.push('<button class="linkish" data-act="remove-art">Remove art</button>');
         }
         if (d.link) bits.push(`<a href="${esc(d.link)}" target="_blank" rel="noopener">${d.origin === 'notion' ? 'Open in Notion' : 'Full page'} ↗</a>`);
         if (d.custom) {
@@ -140,6 +141,9 @@
             licenses = s.licenses;
             window.SB_GEN = s.gen;
             window.SB_DEV = s.dev;
+            window.SB_LIB = s.library;
+            window.SB_ADMIN = s.admin;
+            window.SB_REMOVE = s.can_remove_shared;
             window.SB_CAN_EDIT = s.can_edit;
         }
         return licenses;
@@ -173,6 +177,8 @@
             + 'No text, no lettering, no border, no frame.';
     }
 
+    const genLeft = (g) => `Drawn with the library’s OpenAI account${g.left == null ? '' : `: ${g.left} of your ${g.limit} pictures left today`}.`;
+
     async function artForm(root, d, onSaved) {
         const lic = await getLicenses();
         const box = root.querySelector('.sb-artform');
@@ -189,6 +195,7 @@
                         `<option value="${k}" ${k === gen.quality ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
                     <button type="button" class="primary" data-act="gen">Generate</button>
                 </div>
+                ${gen.library ? `<p class="sb-gen-lib small muted">${genLeft(gen)}</p>` : ''}
                 <p class="sb-gen-status small muted" hidden></p>
             </div>
             <div class="sb-or muted small">or use a picture you have</div>` : ''}
@@ -225,6 +232,8 @@
             const l = lic[f('license').value];
             box.querySelector('.sb-share-note').textContent = !l ? ''
                 : !l.share ? 'Kept on this computer only. It never goes into the shared collection.'
+                    : window.SB_LIB ? (window.SB_ADMIN ? 'Goes into the shared library: everyone gets it on their next sync.'
+                        : 'Sent to the shared library. You see it now; everyone else gets it once an admin approves it.')
                     : window.SB_DEV ? 'Goes into the shared collection in the repo (images/monsters). Commit and push to share it with everyone.'
                         : 'Shared with everyone once you send it in with “Share my images” on the Monster images page.';
             f('credit').required = !!l?.credit;
@@ -285,6 +294,11 @@
             try {
                 const r = await post('images_api.php', { action: 'generate', prompt: f('prompt').value, quality: f('quality').value });
                 dataUrl = r.data;
+                if (gen.library && r.left !== undefined) {
+                    gen.left = r.left;
+                    const n = box.querySelector('.sb-gen-lib');
+                    if (n) n.textContent = genLeft(gen);
+                }
                 f('url').value = '';
                 preview(dataUrl);
                 f('license').value = 'ai';
@@ -357,6 +371,10 @@
         }
         el.innerHTML = headHtml(d, opts) + '<div class="sb-artform" hidden></div>' + bodyHtml(d) + footHtml(d);
         el.dataset.source = d.source || '';
+        // Whether this person may remove shared art isn't known until the image settings are loaded once.
+        if (d.image?.where === 'shared' && window.SB_REMOVE === undefined) {
+            getLicenses().then(() => { if (window.SB_REMOVE && el.isConnected) render(el, d, opts); }).catch(() => {});
+        }
         hideTip(true);
         markSpells(el.querySelector('.sb-body'));
         const rerender = (image) => {
@@ -376,7 +394,9 @@
             }
             if (b.dataset.act === 'remove-art') {
                 const shared = d.image?.where === 'shared';
-                if (!confirm(shared
+                if (!confirm(shared && window.SB_LIB
+                    ? `Take the ${d.name} image out of the shared library? Everyone loses it on their next sync.`
+                    : shared
                     ? `Remove the ${d.name} image from the shared collection (images/monsters)? You'll need to commit the change.`
                     : `Remove your ${d.name} image?`)) return;
                 try {

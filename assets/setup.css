@@ -99,3 +99,14 @@ table.people button { font-size: 12px; padding: 3px 8px; }
 ul.plain { list-style: none; padding: 0; margin: 0; font-size: 13px; }
 ul.plain li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .invite-out { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+
+/* Monster images: art waiting for a library admin */
+.queue { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.queue li { display: grid; grid-template-columns: 96px auto 1fr auto; gap: 12px; align-items: center; }
+.queue li > img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; background: var(--accent-soft); }
+.queue-was { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.queue-was img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; opacity: .8; }
+.queue li > span:nth-child(2):not(.queue-was) { grid-column: 2 / span 2; }
+.queue-btns { display: flex; gap: 6px; }
+
+.cm-note { background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; }

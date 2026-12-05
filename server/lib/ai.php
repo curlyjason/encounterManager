@@ -50,7 +50,7 @@ function ai_unavailable(): ?string
 function ai_used_today(int $userId): int
 {
     ai_tables();
-    $st = ldb()->prepare("SELECT COUNT(*) FROM ai_usage WHERE user_id = ? AND at >= datetime('now', 'start of day')");
+    $st = ldb()->prepare("SELECT COUNT(*) FROM ai_usage WHERE user_id = ? AND kind <> 'image' AND at >= datetime('now', 'start of day')");
     $st->execute([$userId]);
     return (int) $st->fetchColumn();
 }

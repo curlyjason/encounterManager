@@ -9,7 +9,11 @@ declare(strict_types=1);
  * and keeps local copies in data/image-cache/, so new images reach everyone as soon as they're pushed,
  * without a release.
  *
- * Adding an image:
+ * With a shared library connected (Setup), the library is the collection instead: shareable images are sent
+ * to it (an admin's are in at once, others wait for an admin to approve them), and copies get approved ones
+ * when they sync. Until approval, the sender's copy shows theirs from data/my-images/.
+ *
+ * Adding an image without a library:
  *  - The development copy (has .git) writes shareable images straight into images/monsters/, ready to commit.
  *  - Other copies keep them in data/my-images/ and can export them as a zip ("Share my images") for the
  *    maintainer to import.
@@ -18,6 +22,7 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/updater.php'; // http_get(), UpdateError
+require_once __DIR__ . '/library.php';
 
 const IMG_REPO_DIR = APP_ROOT . '/images/monsters';
 const IMG_MINE_DIR = APP_ROOT . '/data/my-images';
@@ -36,6 +41,27 @@ const IMG_LICENSES = [
 ];
 
 final class ImageError extends RuntimeException {}
+
+/** Is the shared library where the collection lives? */
+function img_lib(): bool
+{
+    static $on = null;
+    return $on ??= lib_configured();
+}
+
+/**
+ * Is the library's collection the one to show? Not while the library has no images yet (a library server
+ * from before images, or one whose admin hasn't copied the GitHub collection in): then GitHub's still shows.
+ */
+function img_lib_collection(): bool
+{
+    return img_lib() && (int) lib_db()->query('SELECT COUNT(*) FROM images')->fetchColumn() > 0;
+}
+
+function img_lib_admin(): bool
+{
+    return img_lib() && (lib_config()['role'] ?? '') === 'admin';
+}
 
 /** File key for a monster name: "Adult Red Dragon" → "adult-red-dragon". */
 function image_key(string $name): string
@@ -78,8 +104,35 @@ function manifest_write(string $file, array $m): void
     }
 }
 
-/** The shared collection's list: the repo folder itself in the dev copy, otherwise GitHub's copy (cached). */
+/** The shared collection's list: the library's, or else the GitHub collection. */
 function shared_manifest(bool $force = false): array
+{
+    static $lib = null;
+    $refreshGithub = $force;
+    if (img_lib() && $force) {
+        try {
+            lib_sync_images();
+        } catch (LibraryError) {
+            // Offline: what we have will do.
+        }
+        $force = false;
+        $GLOBALS['IMG_LIB_DIRTY'] = true;
+    }
+    if (img_lib_collection()) {
+        if ($force || $lib === null || !empty($GLOBALS['IMG_LIB_DIRTY'])) {
+            unset($GLOBALS['IMG_LIB_DIRTY']);
+            $lib = ['images' => array_map(fn($r) => [
+                'name' => $r['name'], 'credit' => $r['credit'], 'license' => $r['license'], 'source' => $r['source'],
+                'added' => $r['added'], 'hash' => $r['hash'], 'id' => (int) $r['id'],
+            ], lib_images())];
+        }
+        return $lib;
+    }
+    return github_manifest($refreshGithub);
+}
+
+/** The GitHub collection's list: the repo folder itself in the dev copy, otherwise GitHub's copy (cached). */
+function github_manifest(bool $force = false): array
 {
     if (is_dev_copy() || UPDATE_REPO === '') {
         return manifest_read(IMG_REPO_DIR . '/index.json');
@@ -106,7 +159,48 @@ function shared_base_url(): string
 
 function mine_manifest(): array
 {
-    return manifest_read(IMG_MINE_DIR . '/index.json');
+    $m = manifest_read(IMG_MINE_DIR . '/index.json');
+    return img_lib() ? mine_reconcile($m) : $m;
+}
+
+/**
+ * With a library: drop your copy of an image once the library has approved it (it's the same file), and
+ * keep one an admin turned down as personal, with their note. Runs once per request.
+ */
+function mine_reconcile(array $m): array
+{
+    static $done = false;
+    if ($done) {
+        return $m;
+    }
+    $done = true;
+    $shared = shared_manifest()['images'];
+    $turnedDown = [];
+    foreach (json_decode((string) lib_meta('img_mine', '[]'), true) ?: [] as $r) {
+        if (($r['status'] ?? '') === 'rejected') {
+            $turnedDown[(int) $r['id']] = (string) ($r['note'] ?? '');
+        }
+    }
+    $changed = false;
+    foreach ($m['images'] as $key => $e) {
+        if (empty($e['submitted'])) {
+            continue;
+        }
+        if (isset($shared[$key]) && ($shared[$key]['hash'] ?? '') === ($e['hash'] ?? '-')) {
+            unset($m['images'][$key]);
+            @unlink(IMG_MINE_DIR . "/$key.webp");
+            $changed = true;
+        } elseif (array_key_exists((int) $e['submitted'], $turnedDown)) {
+            $m['images'][$key]['shared'] = false;
+            $m['images'][$key]['rejected'] = $turnedDown[(int) $e['submitted']] ?: 'Not approved';
+            unset($m['images'][$key]['submitted']);
+            $changed = true;
+        }
+    }
+    if ($changed) {
+        manifest_write(IMG_MINE_DIR . '/index.json', $m);
+    }
+    return $m;
 }
 
 // ---- lookup ----------------------------------------------------------------------
@@ -124,7 +218,9 @@ function image_lookup(string $key): ?array
     $sharedList = shared_manifest()['images'];
     if ($mine && is_file(IMG_MINE_DIR . "/$key.webp")) {
         $meta = $mine + ['where' => 'mine', 'v' => filemtime(IMG_MINE_DIR . "/$key.webp")];
-        $meta['pending'] = !empty($mine['shared']) && !isset($sharedList[$key]);
+        // Library: sent and waiting for an admin (submitted), or shareable but not sent yet (from before the library).
+        $meta['pending'] = !empty($mine['shared']) && (img_lib() ? true : !isset($sharedList[$key]));
+        $meta['waiting'] = img_lib() && !empty($mine['submitted']);
     } elseif (isset($sharedList[$key])) {
         $meta = $sharedList[$key] + ['where' => 'shared', 'shared' => true, 'pending' => false];
         $meta['v'] = substr(md5(json_encode($sharedList[$key])), 0, 8);
@@ -134,7 +230,8 @@ function image_lookup(string $key): ?array
     $meta['url'] = 'image.php?key=' . rawurlencode($key) . '&v=' . $meta['v'];
     $meta['license_label'] = IMG_LICENSES[$meta['license'] ?? '']['label'] ?? ($meta['license'] ?? '');
     $meta['key'] = $key;
-    unset($meta['file']);
+    $meta['library'] = img_lib();
+    unset($meta['file'], $meta['hash'], $meta['id'], $meta['submitted']);
     return $meta;
 }
 
@@ -146,6 +243,9 @@ function image_file(string $key): ?string
     }
     if (isset(mine_manifest()['images'][$key]) && is_file(IMG_MINE_DIR . "/$key.webp")) {
         return IMG_MINE_DIR . "/$key.webp";
+    }
+    if (img_lib_collection()) {
+        return library_image_file($key);
     }
     if (is_file(IMG_REPO_DIR . "/$key.webp") && (is_dev_copy() || UPDATE_REPO === '')) {
         return IMG_REPO_DIR . "/$key.webp";
@@ -175,6 +275,86 @@ function image_file(string $key): ?string
     @file_put_contents($cached, $bytes);
     @file_put_contents($stamp, $want);
     return is_file($cached) ? $cached : null;
+}
+
+/** A library image, from data/image-cache/ or downloaded (and checked against its hash). */
+function library_image_file(string $key): ?string
+{
+    $entry = shared_manifest()['images'][$key] ?? null;
+    if (!$entry) {
+        return null;
+    }
+    $cached = IMG_CACHE_DIR . "/$key.webp";
+    $stamp = IMG_CACHE_DIR . "/$key.json";
+    if (is_file($cached) && is_file($stamp) && trim((string) file_get_contents($stamp)) === $entry['hash']) {
+        return $cached;
+    }
+    try {
+        $bytes = lib_fetch_raw('/api/images/file?id=' . $entry['id']);
+    } catch (LibraryError) {
+        return is_file($cached) ? $cached : null; // offline: an older copy is better than none
+    }
+    if (!hash_equals($entry['hash'], hash('sha256', $bytes))) {
+        return null;
+    }
+    library_cache_put($key, $bytes, $entry['hash']);
+    return $cached;
+}
+
+function library_cache_put(string $key, string $bytes, string $hash): void
+{
+    if (!is_dir(IMG_CACHE_DIR)) {
+        @mkdir(IMG_CACHE_DIR, 0755, true);
+    }
+    @file_put_contents(IMG_CACHE_DIR . "/$key.webp", $bytes);
+    @file_put_contents(IMG_CACHE_DIR . "/$key.json", $hash);
+}
+
+/** An image someone sent that's waiting for approval (admins see these to decide). Cached by id. */
+function library_pending_file(int $id): ?string
+{
+    if ($id < 1 || !img_lib()) {
+        return null;
+    }
+    $file = IMG_CACHE_DIR . "/pending-$id.webp";
+    if (is_file($file)) {
+        return $file;
+    }
+    try {
+        $bytes = lib_fetch_raw('/api/images/file?id=' . $id);
+    } catch (LibraryError) {
+        return null;
+    }
+    if (!is_dir(IMG_CACHE_DIR)) {
+        @mkdir(IMG_CACHE_DIR, 0755, true);
+    }
+    @file_put_contents($file, $bytes);
+    return is_file($file) ? $file : null;
+}
+
+/**
+ * Send a WebP to the library. Returns the library's answer: [..., 'status' => approved|pending].
+ * An approved one is put in the local cache straight away, so it shows without a download.
+ */
+function library_upload(string $key, string $webp, array $entry): array
+{
+    try {
+        $r = lib_request('/api/images/upload', null, 60, [
+            'key' => $key, 'name' => $entry['name'] ?? $key, 'license' => $entry['license'] ?? '', 'credit' => $entry['credit'] ?? '',
+            'source' => $entry['source'] ?? '', 'added' => $entry['added'] ?? '', 'data' => base64_encode($webp),
+        ])['image'];
+    } catch (LibraryError $e) {
+        throw new ImageError($e->getMessage());
+    }
+    if ($r['status'] === 'approved') {
+        library_cache_put($key, $webp, $r['hash']);
+        try {
+            lib_sync_images();
+        } catch (LibraryError) {
+        }
+        $GLOBALS['IMG_LIB_DIRTY'] = true;
+    }
+    return $r;
 }
 
 // ---- adding ----------------------------------------------------------------------
@@ -306,7 +486,16 @@ function image_save(string $key, string $bytes, array $meta, bool $alreadyProces
     ];
     $share = IMG_LICENSES[$license]['share'];
 
-    if ($share && is_dev_copy()) {
+    if ($share && img_lib()) {
+        $r = library_upload($key, $webp, $entry);
+        if ($r['status'] === 'approved') {
+            image_forget_mine($key);
+            image_lookup_reset();
+        } else {
+            // Waiting for an admin: show this person their own copy meanwhile.
+            mine_put($key, $webp, $entry + ['shared' => true, 'submitted' => (int) $r['id'], 'hash' => $r['hash']]);
+        }
+    } elseif ($share && is_dev_copy()) {
         // Straight into the repo's shared collection.
         if (!is_dir(IMG_REPO_DIR) && !@mkdir(IMG_REPO_DIR, 0755, true)) {
             throw new ImageError('Could not create images/monsters');
@@ -319,17 +508,28 @@ function image_save(string $key, string $bytes, array $meta, bool $alreadyProces
         manifest_write(IMG_REPO_DIR . '/index.json', $m);
         image_forget_mine($key); // a shared image replaces a personal one
     } else {
-        if (!is_dir(IMG_MINE_DIR) && !@mkdir(IMG_MINE_DIR, 0755, true)) {
-            throw new ImageError('Could not create data/my-images');
-        }
-        if (@file_put_contents(IMG_MINE_DIR . "/$key.webp", $webp) === false) {
-            throw new ImageError('Could not save the image in data/my-images');
-        }
-        $m = mine_manifest();
-        $m['images'][$key] = $entry + ['shared' => $share];
-        manifest_write(IMG_MINE_DIR . '/index.json', $m);
+        mine_put($key, $webp, $entry + ['shared' => $share]);
     }
     return image_lookup($key) ?? throw new ImageError('The image was saved but can’t be found');
+}
+
+function mine_put(string $key, string $webp, array $entry): void
+{
+    if (!is_dir(IMG_MINE_DIR) && !@mkdir(IMG_MINE_DIR, 0755, true)) {
+        throw new ImageError('Could not create data/my-images');
+    }
+    if (@file_put_contents(IMG_MINE_DIR . "/$key.webp", $webp) === false) {
+        throw new ImageError('Could not save the image in data/my-images');
+    }
+    $m = manifest_read(IMG_MINE_DIR . '/index.json');
+    $m['images'][$key] = $entry;
+    manifest_write(IMG_MINE_DIR . '/index.json', $m);
+}
+
+/** After the library list changed in this request. */
+function image_lookup_reset(): void
+{
+    $GLOBALS['IMG_LIB_DIRTY'] = true;
 }
 
 function image_forget_mine(string $key): bool
@@ -353,6 +553,19 @@ function image_delete(string $key): void
     if (image_forget_mine($key)) {
         return;
     }
+    if (img_lib()) {
+        if (!img_lib_admin() || !isset(shared_manifest()['images'][$key])) {
+            throw new ImageError('Only an admin can take an image out of the library');
+        }
+        try {
+            lib_request('/api/images/remove', null, 30, ['key' => $key]);
+        } catch (LibraryError $e) {
+            throw new ImageError($e->getMessage());
+        }
+        @unlink(IMG_CACHE_DIR . "/$key.webp");
+        shared_manifest(true);
+        return;
+    }
     if (is_dev_copy()) {
         $m = manifest_read(IMG_REPO_DIR . '/index.json');
         if (isset($m['images'][$key])) {
@@ -372,8 +585,18 @@ function images_summary(): array
     $mine = mine_manifest()['images'];
     $shared = shared_manifest()['images'];
     $toShare = array_filter($mine, fn($e, $k) => !empty($e['shared']) && !isset($shared[$k]), ARRAY_FILTER_USE_BOTH);
+    $lib = img_lib();
+    $unsent = array_filter($mine, fn($e) => !empty($e['shared']) && empty($e['submitted']));
     return [
-        'dev'        => is_dev_copy(),
+        'dev'        => is_dev_copy() && !$lib, // the dev copy writes into images/monsters only without a library
+        'library'    => $lib,
+        'admin'      => img_lib_admin(),
+        'can_remove_shared' => $lib ? img_lib_admin() : is_dev_copy(),
+        'waiting'    => $lib ? count(array_filter($mine, fn($e) => !empty($e['submitted']))) : 0,
+        'rejected'   => $lib ? array_values(array_map(fn($e) => ['name' => $e['name'] ?? '', 'note' => $e['rejected']],
+            array_filter($mine, fn($e) => !empty($e['rejected'])))) : [],
+        'unsent'     => $lib ? count($unsent) : 0,
+        'github_new' => img_lib_admin() ? count(array_diff_key(github_manifest()['images'], lib_images())) : 0,
         'can_edit'   => images_can_edit(),
         'shared'     => count($shared),
         'mine'       => count($mine),
@@ -516,4 +739,94 @@ function images_import_folder(string $dir, array $known, array $meta, int $offse
     }
     $res['next'] = $offset + $batch < count($files) ? $offset + $batch : null;
     return $res;
+}
+
+// ---- library: send, approve, move the GitHub collection over --------------------------------
+
+/** Send shareable images made before the library was connected. A batch at a time; returns what's left. */
+function images_send_mine(int $batch = 10): array
+{
+    $res = ['sent' => [], 'failed' => []];
+    $m = manifest_read(IMG_MINE_DIR . '/index.json');
+    $todo = array_filter($m['images'], fn($e) => !empty($e['shared']) && empty($e['submitted']));
+    foreach (array_slice($todo, 0, $batch, true) as $key => $e) {
+        $file = IMG_MINE_DIR . "/$key.webp";
+        if (!is_file($file)) {
+            continue;
+        }
+        try {
+            $webp = (string) file_get_contents($file);
+            unset($e['shared']);
+            $r = library_upload($key, $webp, $e);
+            if ($r['status'] === 'approved') {
+                image_forget_mine($key);
+            } else {
+                $m = manifest_read(IMG_MINE_DIR . '/index.json');
+                $m['images'][$key] += ['submitted' => (int) $r['id'], 'hash' => $r['hash']];
+                manifest_write(IMG_MINE_DIR . '/index.json', $m);
+            }
+            $res['sent'][] = $e['name'] ?? $key;
+        } catch (ImageError $ex) {
+            $res['failed'][] = ($e['name'] ?? $key) . ' (' . $ex->getMessage() . ')';
+        }
+    }
+    $res['left'] = max(0, count($todo) - count($res['sent']) - count($res['failed']));
+    return $res;
+}
+
+/** Copy the GitHub collection's images that the library doesn't have yet into it (admins). A batch at a time. */
+function images_migrate_github(int $batch = 10): array
+{
+    if (!img_lib_admin()) {
+        throw new ImageError('Only a library admin can do that');
+    }
+    $res = ['sent' => [], 'failed' => []];
+    shared_manifest(true); // bring the library's list up to date first
+    $todo = array_diff_key(github_manifest()['images'], lib_images());
+    foreach (array_slice($todo, 0, $batch, true) as $key => $e) {
+        try {
+            if (!valid_image_key((string) $key) || !(IMG_LICENSES[$e['license'] ?? '']['share'] ?? false)) {
+                throw new ImageError('not shareable');
+            }
+            $local = IMG_REPO_DIR . "/$key.webp";
+            $webp = is_file($local) && (is_dev_copy() || UPDATE_REPO === '')
+                ? (string) file_get_contents($local)
+                : http_get(shared_base_url() . rawurlencode((string) $key) . '.webp');
+            library_upload((string) $key, $webp, $e);
+            $res['sent'][] = $e['name'] ?? $key;
+        } catch (ImageError | UpdateError $ex) {
+            $res['failed'][] = ($e['name'] ?? $key) . ' (' . $ex->getMessage() . ')';
+        }
+    }
+    $res['left'] = max(0, count($todo) - count($res['sent']) - count($res['failed']));
+    return $res;
+}
+
+/** Images waiting for an admin, with what each would replace. */
+function images_queue(): array
+{
+    try {
+        $q = lib_request('/api/images/queue', null, 30)['queue'];
+    } catch (LibraryError $e) {
+        throw new ImageError($e->getMessage());
+    }
+    $shared = shared_manifest()['images'];
+    foreach ($q as &$r) {
+        $r['url'] = 'image.php?pending=' . (int) $r['id'];
+        $r['current'] = isset($shared[$r['key']]) ? 'image.php?key=' . rawurlencode($r['key']) . '&v=' . substr($shared[$r['key']]['hash'], 0, 8) : null;
+        $r['license_label'] = IMG_LICENSES[$r['license']]['label'] ?? $r['license'];
+    }
+    return $q;
+}
+
+function images_review(int $id, bool $approve, string $note): array
+{
+    try {
+        $r = lib_request('/api/images/review', null, 30, ['id' => $id, 'approve' => $approve, 'note' => $note]);
+    } catch (LibraryError $e) {
+        throw new ImageError($e->getMessage());
+    }
+    @unlink(IMG_CACHE_DIR . "/pending-$id.webp");
+    shared_manifest(true);
+    return $r;
 }
