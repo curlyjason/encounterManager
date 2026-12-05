@@ -288,12 +288,17 @@ function ai_extract(array $in, array $user): array
         $type = method_exists($e, 'getType') ? (string) $e->getType() : '';
         // The SDK's message is "Anthropic … Exception\n400 <the API's message> (path: …)"; keep the API's part.
         $said = preg_match('~\b\d{3} (.+?)(?: \(path:|$)~s', $e->getMessage(), $m) ? trim($m[1]) : $e->getMessage();
-        throw new RuntimeException(match (true) {
+        $msg = match (true) {
             in_array($type, ['rate_limit_error', 'overloaded_error'], true) => 'Claude is busy right now. Try again in a minute.',
             $type === 'authentication_error', $type === 'permission_error' => 'The library’s Anthropic API key isn’t working. Tell its admin.',
             $type === 'billing_error', (bool) preg_match('~credit balance|billing~i', $said) => 'The library’s Anthropic account is out of credit. Tell its admin.',
-            default => 'Claude couldn’t read that (' . mb_substr($said, 0, 200) . ')',
-        });
+            default => null,
+        };
+        if ($msg === null) {
+            throw new RuntimeException('Claude couldn’t read that (' . mb_substr($said, 0, 200) . ')');
+        }
+        // Admins are the ones who can fix it, so they also get Anthropic's own words.
+        throw new RuntimeException($user['role'] === 'admin' ? "$msg (Anthropic said: " . mb_substr($said, 0, 200) . ')' : $msg);
     } catch (RuntimeException $e) {
         $log->execute([$user['id'], $kind, mb_substr($detail, 0, 500), $cfg['model'], $tokensIn, $tokensOut, 0, mb_substr($e->getMessage(), 0, 500)]);
         throw $e;
