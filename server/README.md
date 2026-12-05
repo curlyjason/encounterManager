@@ -56,6 +56,21 @@ monster form. It uses **your** Anthropic API key, so nobody else needs an AI acc
    ],
    ```
 
+**AI-drawn monster art (optional).** Add your OpenAI key too, and everyone's **+ Add art → Generate with AI**
+uses it, so they don't need an OpenAI account of their own:
+
+```php
+'ai' => [
+    'anthropic_key'        => 'sk-ant-…',
+    'openai_key'           => 'sk-…',      // from platform.openai.com/api-keys
+    'image_daily_limit'    => 10,          // pictures per member per day (admins have no limit); optional
+    'image_member_quality' => 'medium',    // the best quality members can pick: low (~1¢), medium (~5¢), high (~20¢)
+],
+```
+
+The newest `gpt-image` model the key can use is picked automatically (set `'image_model'` to choose one).
+Generated art still goes through approval like any other.
+
 Each read is logged in the `ai_usage` table (who, what, tokens). A screenshot of one stat block costs a few
 cents; a PDF costs more per page. `public/.user.ini` raises PHP's upload limit to 40 MB for PDFs.
 

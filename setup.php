@@ -195,6 +195,10 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
         <p>Adds a <strong>Generate</strong> button to <strong>+ Add art</strong> on stat blocks. It uses OpenAI's image
             service with your own OpenAI account, so <strong>each picture costs you a few cents</strong>. You only pay for
             pictures you generate.</p>
+        <?php require_once __DIR__ . '/lib/imagegen.php'; $genLib = gen_library(); if ($genLib && !empty($genLib['enabled'])): ?>
+        <p class="cm-note">Your shared library already draws art for you with its own OpenAI account, so you don't need a
+            key here. (If you add one, the library is still used while you're connected to it.)</p>
+        <?php endif; ?>
         <ol class="howto">
             <li>Sign in at <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com/api-keys</a>
                 (create an account if you need one), and add some credit under <strong>Billing</strong> (US$5 lasts a long time).</li>

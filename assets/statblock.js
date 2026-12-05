@@ -177,6 +177,8 @@
             + 'No text, no lettering, no border, no frame.';
     }
 
+    const genLeft = (g) => `Drawn with the library’s OpenAI account${g.left == null ? '' : `: ${g.left} of your ${g.limit} pictures left today`}.`;
+
     async function artForm(root, d, onSaved) {
         const lic = await getLicenses();
         const box = root.querySelector('.sb-artform');
@@ -193,6 +195,7 @@
                         `<option value="${k}" ${k === gen.quality ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
                     <button type="button" class="primary" data-act="gen">Generate</button>
                 </div>
+                ${gen.library ? `<p class="sb-gen-lib small muted">${genLeft(gen)}</p>` : ''}
                 <p class="sb-gen-status small muted" hidden></p>
             </div>
             <div class="sb-or muted small">or use a picture you have</div>` : ''}
@@ -291,6 +294,11 @@
             try {
                 const r = await post('images_api.php', { action: 'generate', prompt: f('prompt').value, quality: f('quality').value });
                 dataUrl = r.data;
+                if (gen.library && r.left !== undefined) {
+                    gen.left = r.left;
+                    const n = box.querySelector('.sb-gen-lib');
+                    if (n) n.textContent = genLeft(gen);
+                }
                 f('url').value = '';
                 preview(dataUrl);
                 f('license').value = 'ai';

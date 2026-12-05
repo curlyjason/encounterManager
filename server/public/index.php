@@ -14,6 +14,7 @@ declare(strict_types=1);
  *   POST /api/monsters/retire             {key}  (its maker or an admin)
  *   GET  /api/monsters/get?key=…          one custom monster, with its form answers
  *   GET  /api/ai/status                   whether Claude can read stat blocks here, and today's reads
+ *   POST /api/ai/image                    {prompt, quality} → a picture drawn by OpenAI (library owner's key)
  *   POST /api/ai/extract                  {kind: url|file|text, url?, data?, media_type?, text?, hint?} → form answers
  *   POST /api/images/upload               {key, name, license, credit, source, added?, data (base64 WebP)} (admins': approved at once)
  *   GET  /api/images/sync?since=N         approved images changed after rev N, and your own that are waiting or turned down
@@ -36,6 +37,7 @@ require __DIR__ . '/../lib/db.php';
 require __DIR__ . '/../lib/auth.php';
 require __DIR__ . '/../lib/custom.php';
 require __DIR__ . '/../lib/ai.php';
+require __DIR__ . '/../lib/ai_image.php';
 require __DIR__ . '/../lib/images.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -246,7 +248,12 @@ try {
 
     // ---- Reading stat blocks with Claude (anyone with a key, within the daily limit) ----
     if ($method === 'GET' && $path === '/api/ai/status') {
-        reply(ai_status($user));
+        reply(ai_status($user) + ['images' => ai_image_status($user)]);
+    }
+
+    if ($method === 'POST' && $path === '/api/ai/image') {
+        @set_time_limit(240);
+        reply(ai_image_generate(body(), $user));
     }
 
     if ($method === 'POST' && $path === '/api/ai/extract') {

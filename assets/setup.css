@@ -108,3 +108,5 @@ ul.plain li { display: flex; justify-content: space-between; gap: 8px; padding: 
 .queue-was img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; opacity: .8; }
 .queue li > span:nth-child(2):not(.queue-was) { grid-column: 2 / span 2; }
 .queue-btns { display: flex; gap: 6px; }
+
+.cm-note { background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; }
