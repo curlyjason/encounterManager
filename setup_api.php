@@ -170,7 +170,7 @@ try {
                 if (trim((string) ($in['invite'] ?? '')) !== '') {
                     $r = lib_redeem((string) $in['invite']);
                     [$url, $key] = [$r['url'], $r['key']];
-                    $me = ['name' => $r['name'], 'role' => $r['role'], 'library' => $r['library']];
+                    $me = ['id' => $r['id'], 'name' => $r['name'], 'role' => $r['role'], 'library' => $r['library']];
                 } else {
                     $url = rtrim(trim((string) ($in['url'] ?? '')), '/');
                     $key = trim((string) ($in['key'] ?? '')) ?: (string) ($cfg['library']['key'] ?? '');
@@ -182,7 +182,8 @@ try {
             } catch (LibraryError $e) {
                 bad($e->getMessage());
             }
-            $cfg['library'] = ['url' => $url, 'key' => $key, 'user' => $me['name'], 'role' => $me['role'] ?? 'member', 'name' => $me['library'] ?? ''];
+            $cfg['library'] = ['url' => $url, 'key' => $key, 'user' => $me['name'], 'user_id' => $me['id'] ?? null,
+                'role' => $me['role'] ?? 'member', 'name' => $me['library'] ?? ''];
             save_config($cfg + ['notion_token' => '', 'campaigns' => []]);
             try {
                 $sync = lib_sync($cfg['library']);

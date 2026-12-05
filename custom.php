@@ -1,0 +1,138 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/lib/library.php';
+require __DIR__ . '/lib/version.php';
+
+$v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
+$connected = lib_configured();
+?>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Custom monsters · Encounter Manager</title>
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32">
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+    <meta name="theme-color" content="#7c3aed">
+    <link rel="stylesheet" href="assets/app.css?v=<?= $v('app.css') ?>">
+    <link rel="stylesheet" href="assets/setup.css?v=<?= $v('setup.css') ?>">
+    <link rel="stylesheet" href="assets/statblock.css?v=<?= $v('statblock.css') ?>">
+    <link rel="stylesheet" href="assets/custom.css?v=<?= $v('custom.css') ?>">
+</head>
+<body class="setup-page cm-page">
+<main class="wizard">
+    <header class="wiz-head">
+        <h1>Custom monsters</h1>
+        <a href="./" class="muted">← Back to encounters</a>
+    </header>
+
+    <?php if (!$connected): ?>
+        <section class="step">
+            <p>Custom monsters are kept in the <strong>shared monster library</strong>, so everyone in your group can use them.
+                Connect to it in <a href="setup.php">⚙ Setup</a> first (you'll need an invite link from whoever runs it).</p>
+        </section>
+    <?php else: ?>
+
+    <p class="intro">Monsters you make here go into the shared library: they show up in monster search for everyone in your
+        group, unless you keep one to yourself. Make one with the form, write or paste its stat block, or add the
+        <code>.js</code> and <code>.md</code> files you already have.</p>
+
+    <!-- The list -->
+    <section class="step" id="cm-list-step">
+        <div class="cm-list-head">
+            <h2>In the library</h2>
+            <span class="cm-list-actions">
+                <input id="cm-filter" type="search" placeholder="Filter…" aria-label="Filter custom monsters">
+                <button id="btn-files">Add from files…</button>
+                <button id="btn-new" class="primary">+ New monster</button>
+            </span>
+        </div>
+        <table class="cm-table">
+            <thead><tr><th>Name</th><th>CR</th><th>Type</th><th>Source</th><th>Who sees it</th><th></th></tr></thead>
+            <tbody id="cm-rows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
+        </table>
+        <p id="cm-list-result" class="result" hidden></p>
+    </section>
+
+    <!-- Add from files -->
+    <section class="step" id="cm-files" hidden>
+        <div class="cm-list-head">
+            <h2>Add from files</h2>
+            <button class="linkish" id="btn-files-close">Close</button>
+        </div>
+        <p>Pick or drop stat block files: the 5e Artisanal Database's custom monster files (<code>.js</code>) or Markdown
+            (<code>.md</code>, <code>.txt</code>). Each needs a first line like <code># Goblin Boss</code>. You don't need
+            <code>custom_monster_index.js</code>: AC, HP, CR and the rest are read from the stat blocks.</p>
+        <div class="cm-drop" tabindex="0">
+            <strong>Drop files here</strong> or <label class="linkish">choose files<input id="cm-file-input" type="file"
+                multiple accept=".js,.md,.markdown,.txt,text/markdown,text/plain,text/javascript" hidden></label>
+        </div>
+        <table class="cm-table" id="cm-file-table" hidden>
+            <thead><tr><th><input type="checkbox" id="cm-file-all" checked aria-label="Add all"></th><th>Name</th><th>CR</th><th>AC</th>
+                <th>HP</th><th>Type</th><th>File</th><th></th></tr></thead>
+            <tbody id="cm-file-rows"></tbody>
+        </table>
+        <div id="cm-file-go" class="cm-save-row" hidden>
+            <label>Who sees them
+                <select id="cm-file-private"><option value="0">Everyone in the library</option><option value="1">Only me</option></select></label>
+            <button id="btn-file-add" class="primary">Add to the library</button>
+        </div>
+        <p id="cm-files-result" class="result" hidden></p>
+    </section>
+
+    <!-- The editor -->
+    <section class="step" id="cm-editor" hidden>
+        <div class="cm-list-head">
+            <h2 id="cm-editor-title">New monster</h2>
+            <span class="cm-tabs" role="tablist">
+                <button role="tab" data-tab="form" class="on" aria-selected="true">Form</button>
+                <button role="tab" data-tab="md" aria-selected="false">Markdown</button>
+            </span>
+        </div>
+        <p id="cm-detached" class="small cm-note" hidden>This monster is being edited as Markdown (it was changed by hand or added from a file), so the
+            form doesn't match it. Saving keeps the Markdown. <button class="linkish" id="btn-reattach">Start over from the form</button></p>
+        <p id="cm-readonly" class="small cm-note" hidden>Only the person who made this monster (or an admin) can change it.
+            <button class="linkish" id="btn-copy">Make your own copy</button></p>
+
+        <div class="cm-split">
+            <div class="cm-edit">
+                <form id="cm-form" autocomplete="off" novalidate></form>
+                <div id="cm-md-wrap" hidden>
+                    <textarea id="cm-md" spellcheck="false" aria-label="Stat block Markdown"></textarea>
+                    <p class="muted small">Markdown, as in the 5e Artisanal Database: <code># Name</code> first, then lines like
+                        <code>- **Armor Class:** 15</code>, <code>- **Hit Points:** 45 (7d8 + 14)</code> and
+                        <code>- **CR** 2 (XP 450)</code>. Spell names in it get hover boxes.</p>
+                </div>
+            </div>
+            <div class="cm-preview-wrap">
+                <div class="muted small cm-preview-label">Preview</div>
+                <div id="cm-preview" class="cm-preview"></div>
+                <ul id="cm-problems" class="cm-problems" hidden></ul>
+            </div>
+        </div>
+
+        <div class="cm-save-row">
+            <label>Who sees it
+                <select id="cm-private"><option value="0">Everyone in the library</option><option value="1">Only me</option></select></label>
+            <button id="btn-save" class="primary">Save to the library</button>
+            <button id="btn-cancel">Close</button>
+            <span class="cm-spacer"></span>
+            <button id="btn-export" title="Download it as a 5e Artisanal Database custom monster file">Download .js</button>
+            <button id="btn-remove" class="danger-text" hidden>Remove from the library</button>
+        </div>
+        <p id="cm-editor-result" class="result" hidden></p>
+    </section>
+
+    <p class="muted small">Only share monsters you made yourself or that come from an open license (SRD, OGL, Creative Commons).
+        Monsters copied from a book or website you paid for should stay <em>Only me</em>.</p>
+    <?php endif; ?>
+</main>
+<?php if ($connected): ?>
+<script src="assets/vendor/showdown.min.js"></script>
+<script src="assets/statblock.js?v=<?= $v('statblock.js') ?>"></script>
+<script src="assets/custom.js?v=<?= $v('custom.js') ?>"></script>
+<?php endif; ?>
+</body>
+</html>

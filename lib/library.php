@@ -149,7 +149,7 @@ function lib_redeem(string $invite): array
     if (empty($r['key'])) {
         throw new LibraryError('The library didn’t send a key back');
     }
-    return ['url' => rtrim($m[1], '/'), 'key' => $r['key'], 'name' => $r['name'] ?? '',
+    return ['url' => rtrim($m[1], '/'), 'key' => $r['key'], 'id' => $r['id'] ?? null, 'name' => $r['name'] ?? '',
         'role' => $r['role'] ?? 'member', 'library' => $r['library'] ?? ''];
 }
 
@@ -239,6 +239,7 @@ function lib_status(?array $cfg = null): array
         'url'        => $cfg['url'],
         'user'       => $cfg['user'] ?? null,
         'role'       => $cfg['role'] ?? null,
+        'user_id'    => isset($cfg['user_id']) ? (int) $cfg['user_id'] : null,
         'synced_at'  => $synced === null ? null : (int) $synced,
         'stale'      => $synced === null || time() - (int) $synced > LIB_AUTO_SYNC_AFTER,
         'monsters'   => (int) $pdo->query('SELECT COUNT(*) FROM monsters WHERE retired = 0')->fetchColumn(),
@@ -263,7 +264,10 @@ function lib_monsters(bool $withRetired = false): array
     $adb = app_config()['adb'] ?? null;
     $base = is_array($adb) && !empty($adb['path']) ? (rtrim((string) ($adb['url'] ?? ''), '/') ?: 'adb.php') : null;
     $out = [];
-    $rows = lib_db()->query('SELECT key, name, source, cr, ac, hp, init, type, legendary, origin, retired FROM monsters'
+    $cfg = lib_config();
+    $me = isset($cfg['user_id']) ? (int) $cfg['user_id'] : null;
+    $admin = ($cfg['role'] ?? '') === 'admin';
+    $rows = lib_db()->query('SELECT key, name, source, cr, ac, hp, init, type, legendary, origin, owner_id, private, retired FROM monsters'
         . ($withRetired ? '' : ' WHERE retired = 0') . ' ORDER BY name');
     foreach ($rows as $r) {
         $custom = lib_is_custom($r);
@@ -280,7 +284,12 @@ function lib_monsters(bool $withRetired = false): array
             'ref'       => 'adb:' . $r['key'],
             'legendary' => (bool) $r['legendary'],
             'retired'   => (bool) $r['retired'],
-        ];
+        ] + ($r['origin'] === 'custom' ? ['custom' => [
+            'key'      => $r['key'],
+            'private'  => (bool) $r['private'],
+            'mine'     => $me !== null && (int) $r['owner_id'] === $me,
+            'editable' => $admin || ($me !== null && (int) $r['owner_id'] === $me),
+        ]] : []);
     }
     return $memo[$withRetired] = $out;
 }

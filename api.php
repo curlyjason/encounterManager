@@ -131,7 +131,7 @@ function ordered_combatants(int $encounterId, bool $inCombatOnly = false): array
 function clean_ref(mixed $ref): ?string
 {
     $ref = trim((string) $ref);
-    if (preg_match('~^adb:(html/[^\s?#]+\.html|custom/index\.html\?file=[\w.-]+\.js)$~', $ref) && !str_contains($ref, '..')) {
+    if (preg_match('~^adb:(html/[^\s?#]+\.html|custom/index\.html\?file=[\w.-]+\.js|homebrew/[a-z0-9-]+)$~', $ref) && !str_contains($ref, '..')) {
         return $ref;
     }
     return preg_match('~^notion:[0-9a-f-]{32,36}$~i', $ref) ? strtolower($ref) : null;

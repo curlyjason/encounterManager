@@ -125,6 +125,10 @@
             if (i.where === 'mine' || window.SB_DEV) bits.push('<button class="linkish" data-act="remove-art">Remove art</button>');
         }
         if (d.link) bits.push(`<a href="${esc(d.link)}" target="_blank" rel="noopener">${d.origin === 'notion' ? 'Open in Notion' : 'Full page'} ↗</a>`);
+        if (d.custom) {
+            bits.push(`<span>Custom monster${d.custom.private ? ' · only you see it' : ''}</span>`);
+            bits.push(`<a href="custom.php?edit=${encodeURIComponent(d.custom.key)}" target="_blank" rel="noopener">${d.custom.editable ? 'Edit' : 'View or copy'} ↗</a>`);
+        }
         return bits.length ? `<footer class="sb-foot muted">${bits.join('<span class="sep">·</span>')}</footer>` : '';
     }
 

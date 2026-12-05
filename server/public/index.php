@@ -9,6 +9,10 @@ declare(strict_types=1);
  *   GET  /api/me                          who the key belongs to
  *   GET  /api/status                      current rev and counts
  *   GET  /api/sync?since=N&limit=500      monsters and spells changed after rev N, oldest change first
+ *   POST /api/monsters/parse              {markdown} → the name and numbers read from a stat block
+ *   POST /api/monsters/save               {markdown, private, form?, key?} → create or update a custom monster
+ *   POST /api/monsters/retire             {key}  (its maker or an admin)
+ *   GET  /api/monsters/get?key=…          one custom monster, with its form answers
  *   GET  /api/admin/hashes?kind=monster   key → [hash, retired, name] for every Artisanal Database record   (admin)
  *   POST /api/admin/imports               start an import: {label}                                      (admin)
  *   POST /api/admin/imports/{id}/batch    {monsters: {upsert: [...], retire: [keys]}, spells: {...}}   (admin)
@@ -22,6 +26,7 @@ declare(strict_types=1);
  */
 require __DIR__ . '/../lib/db.php';
 require __DIR__ . '/../lib/auth.php';
+require __DIR__ . '/../lib/custom.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -101,7 +106,7 @@ try {
             fail('That doesn’t look like an invite. Paste the whole link you were sent.');
         }
         $r = redeem_invite($m[1]);
-        reply(['key' => $r['key'], 'name' => $r['name'], 'role' => $r['role'], 'library' => library_config()['name'],
+        reply(['key' => $r['key'], 'id' => $r['id'], 'name' => $r['name'], 'role' => $r['role'], 'library' => library_config()['name'],
             'url' => library_base_url($fullPath)]);
     }
 
@@ -126,14 +131,11 @@ try {
         $since = max(0, (int) ($_GET['since'] ?? 0));
         $limit = min(2000, max(1, (int) ($_GET['limit'] ?? 500)));
         $pdo = ldb();
-        // Private custom records only go to their owner.
-        $visible = 'rev > :since AND (private = 0 OR owner_id = :me)';
         $st = $pdo->prepare(
-            "SELECT 'monster' AS kind, key, rev FROM monsters WHERE $visible
-             UNION ALL SELECT 'spell', key, rev FROM spells WHERE $visible
+            "SELECT 'monster' AS kind, key, rev FROM monsters WHERE rev > :since
+             UNION ALL SELECT 'spell', key, rev FROM spells WHERE rev > :since
              ORDER BY rev LIMIT :lim");
         $st->bindValue(':since', $since, PDO::PARAM_INT);
-        $st->bindValue(':me', $user['id'], PDO::PARAM_INT);
         $st->bindValue(':lim', $limit + 1, PDO::PARAM_INT);
         $st->execute();
         $refs = $st->fetchAll();
@@ -147,7 +149,12 @@ try {
                 $q = $pdo->prepare("SELECT * FROM $table WHERE key IN (" . implode(',', array_fill(0, count($chunk), '?')) . ')');
                 $q->execute($chunk);
                 foreach ($q as $row) {
-                    unset($row['hash'], $row['created_at']);
+                    unset($row['hash'], $row['created_at'], $row['form']);
+                    // Someone else's private record: send only that it's gone (it may have been shared before).
+                    if ($row['private'] && (int) $row['owner_id'] !== $user['id']) {
+                        $row = ['key' => $row['key'], 'name' => '', 'rev' => $row['rev'], 'retired' => 1, 'private' => 1,
+                            'origin' => $row['origin'], 'owner_id' => $row['owner_id']] + ($kind === 'spell' ? ['data' => '{}'] : []);
+                    }
                     if ($kind === 'spell') {
                         $row['data'] = json_decode($row['data'], true);
                     }
@@ -157,6 +164,35 @@ try {
         }
         $last = $refs ? (int) end($refs)['rev'] : $since;
         reply(['since' => $since, 'next' => $last, 'more' => $more, 'rev' => current_rev()] + $out);
+    }
+
+    // ---- Custom monsters (anyone with a key) ----
+    if ($method === 'POST' && $path === '/api/monsters/parse') {
+        $md = (string) (body()['markdown'] ?? '');
+        reply(parse_monster_md(mb_substr($md, 0, CUSTOM_MAX_MD)));
+    }
+
+    if ($method === 'POST' && $path === '/api/monsters/save') {
+        reply(['monster' => custom_save(body(), $user), 'rev' => current_rev()]);
+    }
+
+    if ($method === 'POST' && $path === '/api/monsters/retire') {
+        custom_retire((string) (body()['key'] ?? ''), $user);
+        reply(['ok' => true, 'rev' => current_rev()]);
+    }
+
+    if ($method === 'GET' && $path === '/api/monsters/get') {
+        $row = custom_get((string) ($_GET['key'] ?? '')) ?? fail('That custom monster isn’t in the library', 404);
+        if ($row['private'] && !custom_can_edit($row, $user)) {
+            fail('That custom monster isn’t in the library', 404);
+        }
+        unset($row['hash']);
+        $row['form'] = $row['form'] === null ? null : json_decode($row['form'], true);
+        $row['can_edit'] = custom_can_edit($row, $user);
+        $owner = ldb()->prepare('SELECT name FROM users WHERE id = ?');
+        $owner->execute([$row['owner_id']]);
+        $row['owner_name'] = $owner->fetchColumn() ?: null;
+        reply(['monster' => $row]);
     }
 
     if ($method === 'GET' && $path === '/api/admin/hashes') {

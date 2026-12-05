@@ -139,6 +139,11 @@ function ldb(): PDO
         );
         CREATE INDEX IF NOT EXISTS history_key ON history(kind, key);
     SQL);
+    // Custom monsters made with the form keep its answers, so editing reopens the form. (Added after 1.0.)
+    $cols = array_column($pdo->query('PRAGMA table_info(monsters)')->fetchAll(), 'name');
+    if (!in_array('form', $cols, true)) {
+        $pdo->exec('ALTER TABLE monsters ADD COLUMN form TEXT NULL');
+    }
     return $pdo;
 }
 
