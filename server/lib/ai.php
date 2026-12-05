@@ -30,6 +30,8 @@ function ai_config(): array
         'model'         => 'claude-opus-5-5',
         'daily_limit'   => 20,
     ];
+    // A key never has spaces or line breaks, so drop any that came in with copying or tidying config.php.
+    $c['anthropic_key'] = (string) preg_replace('/\s+/', '', (string) $c['anthropic_key']);
     return $c;
 }
 
