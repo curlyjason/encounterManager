@@ -19,3 +19,4 @@ server/data/*
 !server/data/.htaccess
 server/config.php
 data/library-sync.lock
+server/vendor/

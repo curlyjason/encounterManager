@@ -1,0 +1,14 @@
+{
+    "name": "encounter-manager/library-server",
+    "description": "Encounter Manager's shared monster library. The Anthropic SDK is only needed for reading stat blocks with Claude.",
+    "type": "project",
+    "require": {
+        "php": ">=8.1",
+        "anthropic-ai/sdk": "^1.0",
+        "guzzlehttp/guzzle": "^7.9"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "allow-plugins": { "php-http/discovery": false }
+    }
+}

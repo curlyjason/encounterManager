@@ -58,3 +58,13 @@
 .cm-save-row label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .cm-spacer { flex: 1; }
 button.danger-text { color: var(--danger); }
+
+/* Read with Claude */
+#cm-ai .cm-tabs { margin: 4px 0 10px; }
+.cm-ai-pane { margin-bottom: 10px; }
+.cm-ai-picked { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; }
+.cm-ai-picked img { max-height: 120px; max-width: 220px; border: 1px solid var(--line); border-radius: 4px; }
+.cm-ai-hint { max-width: 420px; }
+#cm-ai-busy::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%;
+    border: 2px solid var(--accent); border-right-color: transparent; animation: cm-spin .8s linear infinite; vertical-align: -1px; }
+@keyframes cm-spin { to { transform: rotate(360deg); } }

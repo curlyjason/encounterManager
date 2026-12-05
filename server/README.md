@@ -25,6 +25,32 @@ PHP 8.1+ with pdo_sqlite (and zlib for compressed responses). Any cheap PHP host
    pass keys around. **New link** does the same for someone who lost their key or has a new computer, and
    **Turn off** stops someone's access. (`bin/user.php` still works for all of this from the command line.)
 
+## Reading stat blocks with Claude (optional)
+
+People can have Claude copy a monster from a web page, a PDF, a screenshot or pasted text into the custom
+monster form. It uses **your** Anthropic API key, so nobody else needs an AI account.
+
+1. Get an API key at https://platform.claude.com (Settings → API keys) and add some credit.
+2. In `server/`, install the Anthropic SDK (again after any `git pull` that changes `composer.lock`):
+
+   ```
+   composer install --no-dev
+   ```
+
+   No `composer` on the host? `curl -sS https://getcomposer.org/installer | php`, then `php composer.phar install --no-dev`.
+3. Add the key to `server/config.php`:
+
+   ```php
+   'ai' => [
+       'anthropic_key' => 'sk-ant-…',
+       'daily_limit'   => 20,   // reads per member per day (admins have no limit); optional
+       'model'         => 'claude-opus-5-5', // optional
+   ],
+   ```
+
+Each read is logged in the `ai_usage` table (who, what, tokens). A screenshot of one stat block costs a few
+cents; a PDF costs more per page. `public/.user.ini` raises PHP's upload limit to 40 MB for PDFs.
+
 ## Load and update the 5e Artisanal Database
 
 On your own computer, with the release's zip (or an unzipped folder):

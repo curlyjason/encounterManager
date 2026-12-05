@@ -45,6 +45,7 @@ $connected = lib_configured();
             <h2>In the library</h2>
             <span class="cm-list-actions">
                 <input id="cm-filter" type="search" placeholder="Filter…" aria-label="Filter custom monsters">
+                <button id="btn-ai" hidden>Read with Claude…</button>
                 <button id="btn-files">Add from files…</button>
                 <button id="btn-new" class="primary">+ New monster</button>
             </span>
@@ -80,6 +81,50 @@ $connected = lib_configured();
             <button id="btn-file-add" class="primary">Add to the library</button>
         </div>
         <p id="cm-files-result" class="result" hidden></p>
+    </section>
+
+    <!-- Read with Claude -->
+    <section class="step" id="cm-ai" hidden>
+        <div class="cm-list-head">
+            <h2>Read a stat block with Claude</h2>
+            <button class="linkish" id="btn-ai-close">Close</button>
+        </div>
+        <p>Give Claude a web page, a PDF, a screenshot or the stat block's text. It fills in the form for you to check
+            and save. <span id="cm-ai-left" class="muted"></span></p>
+        <span class="cm-tabs" role="tablist" id="cm-ai-tabs">
+            <button role="tab" data-ai="file" class="on" aria-selected="true">Picture or PDF</button>
+            <button role="tab" data-ai="url" aria-selected="false">Web page</button>
+            <button role="tab" data-ai="text" aria-selected="false">Text</button>
+        </span>
+        <div class="cm-ai-pane" data-pane="file">
+            <div class="cm-drop cm-ai-drop" tabindex="0">
+                <strong>Drop a picture or PDF here</strong>, <label class="linkish">choose one<input id="cm-ai-file" type="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" hidden></label>,
+                or paste a screenshot (⌘V / Ctrl+V)
+                <div id="cm-ai-picked" class="cm-ai-picked" hidden></div>
+            </div>
+            <p class="muted small">For a big book, save just the pages you need as a PDF first (or take a screenshot).</p>
+        </div>
+        <div class="cm-ai-pane" data-pane="url" hidden>
+            <label class="cm-field"><span>Address of the page</span>
+                <input id="cm-ai-url" type="url" placeholder="https://…"></label>
+            <p class="muted small">Pages that need you to sign in (like D&amp;D Beyond) won't work: take a screenshot instead.</p>
+        </div>
+        <div class="cm-ai-pane" data-pane="text" hidden>
+            <label class="cm-field"><span>The stat block's text</span>
+                <textarea id="cm-ai-text" rows="8" placeholder="Paste it here, in any layout"></textarea></label>
+        </div>
+        <label class="cm-field cm-ai-hint"><span>Which monster? <span class="muted">(optional, if there's more than one)</span></span>
+            <input id="cm-ai-hint" placeholder="e.g. the Young Green Dragon"></label>
+        <div class="cm-save-row">
+            <button id="btn-ai-go" class="primary">Read it</button>
+            <span id="cm-ai-busy" class="muted small" hidden>Claude is reading… this can take a minute.</span>
+        </div>
+        <p id="cm-ai-result" class="result" hidden></p>
+        <table class="cm-table" id="cm-ai-table" hidden>
+            <thead><tr><th>Found</th><th>CR</th><th>AC</th><th>HP</th><th>Type</th><th></th></tr></thead>
+            <tbody id="cm-ai-rows"></tbody>
+        </table>
     </section>
 
     <!-- The editor -->

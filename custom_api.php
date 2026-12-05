@@ -48,6 +48,15 @@ function me(): array
     return ['id' => (int) $l['user_id'], 'role' => $l['role'], 'name' => $l['user'] ?? ''];
 }
 
+/** "8M" → 8388608; 0 means no limit. */
+function ini_bytes(string $v): int
+{
+    $n = (int) $v;
+    return match (strtoupper(substr(trim($v), -1))) {
+        'G' => $n << 30, 'M' => $n << 20, 'K' => $n << 10, default => $n,
+    };
+}
+
 /** Everyone's custom monsters this copy can see, from the local copy of the library. */
 function custom_list(array $me): array
 {
@@ -100,6 +109,16 @@ try {
             } catch (LibraryError) {
             }
             out(['ok' => true]);
+
+        case 'ai_status':
+            // How big a file this copy of the app can pass on (PHP's post_max_size; base64 adds a third).
+            $post = ini_bytes((string) ini_get('post_max_size'));
+            out(lib_request('/api/ai/status', null, 15) + ['max_file' => $post > 0 ? (int) floor($post * 0.74) - 4096 : null]);
+
+        case 'extract':
+            @set_time_limit(330);
+            out(lib_request('/api/ai/extract', null, 300, array_intersect_key($in,
+                array_flip(['kind', 'url', 'data', 'media_type', 'text', 'hint']))));
 
         default:
             bad('Unknown action');

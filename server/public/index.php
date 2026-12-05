@@ -13,6 +13,8 @@ declare(strict_types=1);
  *   POST /api/monsters/save               {markdown, private, form?, key?} → create or update a custom monster
  *   POST /api/monsters/retire             {key}  (its maker or an admin)
  *   GET  /api/monsters/get?key=…          one custom monster, with its form answers
+ *   GET  /api/ai/status                   whether Claude can read stat blocks here, and today's reads
+ *   POST /api/ai/extract                  {kind: url|file|text, url?, data?, media_type?, text?, hint?} → form answers
  *   GET  /api/admin/hashes?kind=monster   key → [hash, retired, name] for every Artisanal Database record   (admin)
  *   POST /api/admin/imports               start an import: {label}                                      (admin)
  *   POST /api/admin/imports/{id}/batch    {monsters: {upsert: [...], retire: [keys]}, spells: {...}}   (admin)
@@ -27,6 +29,7 @@ declare(strict_types=1);
 require __DIR__ . '/../lib/db.php';
 require __DIR__ . '/../lib/auth.php';
 require __DIR__ . '/../lib/custom.php';
+require __DIR__ . '/../lib/ai.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -193,6 +196,16 @@ try {
         $owner->execute([$row['owner_id']]);
         $row['owner_name'] = $owner->fetchColumn() ?: null;
         reply(['monster' => $row]);
+    }
+
+    // ---- Reading stat blocks with Claude (anyone with a key, within the daily limit) ----
+    if ($method === 'GET' && $path === '/api/ai/status') {
+        reply(ai_status($user));
+    }
+
+    if ($method === 'POST' && $path === '/api/ai/extract') {
+        @set_time_limit(300);
+        reply(ai_extract(body(), $user));
     }
 
     if ($method === 'GET' && $path === '/api/admin/hashes') {

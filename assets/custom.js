@@ -516,11 +516,176 @@
         show($('#cm-files-result'), `✓ Added ${done} monster${done === 1 ? '' : 's'}.${failed.length ? ` Couldn't add: ${esc(failed.join(', '))}.` : ''}`, !failed.length);
     });
 
+    // ---- Read with Claude -----------------------------------------------------------------
+    // The library sends the source to Claude (with its owner's API key) and gets the form's answers back.
+    const ai = { kind: 'file', file: null, status: null };
+    async function loadAiStatus() {
+        try {
+            ai.status = await api('ai_status');
+        } catch {
+            ai.status = null;
+        }
+        const s = ai.status;
+        // Members only see the button once it works; admins also see it when it still needs setting up.
+        $('#btn-ai').hidden = !(s && (s.enabled || st.me?.role === 'admin'));
+        aiLeft();
+    }
+    function aiLeft() {
+        const s = ai.status;
+        $('#cm-ai-left').textContent = !s?.enabled ? '' : s.limit == null ? 'It uses the library’s Anthropic account.'
+            : `It uses the library’s Anthropic account: ${Math.max(0, s.limit - s.used_today)} of your ${s.limit} reads left today.`;
+    }
+    function aiTab(k) {
+        ai.kind = k;
+        $$('#cm-ai-tabs button').forEach((b) => { b.classList.toggle('on', b.dataset.ai === k); b.setAttribute('aria-selected', b.dataset.ai === k); });
+        $$('.cm-ai-pane').forEach((p) => { p.hidden = p.dataset.pane !== k; });
+    }
+    $('#cm-ai-tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-ai]'); if (b) aiTab(b.dataset.ai); });
+    $('#btn-ai').addEventListener('click', () => {
+        $('#cm-ai').hidden = false;
+        if (!ai.status?.enabled) show($('#cm-ai-result'), esc(ai.status?.why || 'The library didn’t answer.'), false);
+        $('#cm-ai').scrollIntoView({ behavior: 'smooth' });
+    });
+    $('#btn-ai-close').addEventListener('click', () => { $('#cm-ai').hidden = true; });
+
+    function aiPick(file) {
+        if (!file) return;
+        if (!/^image\/(png|jpeg|gif|webp)$|^application\/pdf$/.test(file.type)) {
+            return show($('#cm-ai-result'), 'Claude can read pictures (PNG, JPEG, GIF, WebP) and PDFs.', false);
+        }
+        ai.file = file;
+        aiTab('file');
+        show($('#cm-ai-result'), '', true);
+        const box = $('#cm-ai-picked');
+        box.hidden = false;
+        const label = `${esc(file.name || 'Pasted picture')} <span class="muted">(${(file.size / 1048576).toFixed(1)} MB)</span>`;
+        box.innerHTML = file.type.startsWith('image/') ? `<img src="${URL.createObjectURL(file)}" alt="">${label}` : `📄 ${label}`;
+    }
+    const aiDrop = $('.cm-ai-drop');
+    aiDrop.addEventListener('dragover', (e) => { e.preventDefault(); aiDrop.classList.add('over'); });
+    aiDrop.addEventListener('dragleave', () => aiDrop.classList.remove('over'));
+    aiDrop.addEventListener('drop', (e) => { e.preventDefault(); aiDrop.classList.remove('over'); aiPick(e.dataTransfer.files[0]); });
+    $('#cm-ai-file').addEventListener('change', (e) => { aiPick(e.target.files[0]); e.target.value = ''; });
+    document.addEventListener('paste', (e) => {
+        if ($('#cm-ai').hidden) return;
+        const img = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
+        if (img) { e.preventDefault(); aiPick(img); }
+    });
+
+    /** Big pictures are shrunk (Claude reads up to about 2000 px anyway), which also keeps uploads small. */
+    async function aiImage(file) {
+        const bmp = await createImageBitmap(file).catch(() => null);
+        if (!bmp) return file;
+        const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+        if (scale === 1 && file.size < 1_500_000) return file;
+        const c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * scale);
+        c.height = Math.round(bmp.height * scale);
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(bmp, 0, 0, c.width, c.height);
+        return await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
+    }
+    const base64 = (blob) => new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result).split(',')[1] || '');
+        r.onerror = () => reject(new Error('Couldn’t read the file'));
+        r.readAsDataURL(blob);
+    });
+
+    /** Claude's answer → the form's answers (with anything odd made safe for the form). */
+    function aiForm(m) {
+        const f = { ...blank(), ...m };
+        f.abilities = { ...blank().abilities, ...(m.abilities || {}) };
+        f.saves = { ...blank().saves, ...(m.saves || {}) };
+        for (const a of ABIL) f.abilities[a] = Math.min(30, Math.max(1, Number(f.abilities[a]) || 10));
+        if (!CRS.includes(String(f.cr))) f.cr = '1';
+        if (!SIZES.includes(f.size)) f.size = 'Medium';
+        if (!TYPES.includes(f.type)) f.type = 'Monstrosity';
+        const init = parseInt(String(f.initiative ?? '').replace(/[−–]/g, '-').replace(/\s/g, ''), 10);
+        f.initiative = Number.isNaN(init) ? '' : String(init);
+        for (const k of ['traits', 'actions', 'bonus', 'reactions', 'legendary']) {
+            f[k] = (Array.isArray(m[k]) ? m[k] : []).map((x) => ({ name: String(x?.name ?? ''), text: String(x?.text ?? '') }));
+        }
+        for (const k of ['name', 'tags', 'alignment', 'acNote', 'hpFormula', 'speed', 'skills', 'vulnerabilities', 'resistances',
+            'immunities', 'gear', 'senses', 'languages', 'legendaryIntro', 'description']) f[k] = String(f[k] ?? '');
+        f.ac = Number(f.ac) || 10;
+        f.hp = Number(f.hp) || 1;
+        f.source = String(f.source || '').trim() || 'Homebrew';
+        return f;
+    }
+
+    let aiFound = [];
+    function aiOpen(i) {
+        if (!$('#cm-editor').hidden && !closeEditor()) return;
+        const f = aiFound[i];
+        openEditor({ form: f, private: true, title: `New monster: ${f.name || 'from Claude'}` });
+        st.dirty = true;
+        show($('#cm-editor-result'), 'Claude filled this in. Check it against the source before you save. It’s set to <em>Only me</em>: share it only if it’s yours or openly licensed.', true);
+    }
+    $('#cm-ai-rows').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-open]');
+        if (b) aiOpen(Number(b.dataset.open));
+    });
+
+    $('#btn-ai-go').addEventListener('click', async () => {
+        const btn = $('#btn-ai-go');
+        const req = { kind: ai.kind, hint: $('#cm-ai-hint').value.trim() };
+        try {
+            if (ai.kind === 'file') {
+                if (!ai.file) throw new Error('Pick, drop or paste a picture or PDF first.');
+                const blob = ai.file.type.startsWith('image/') ? await aiImage(ai.file) : ai.file;
+                const max = ai.status?.max_file;
+                if (max && blob.size > max) {
+                    throw new Error(`That file is ${(blob.size / 1048576).toFixed(1)} MB; this copy of Encounter Manager can send up to ${(max / 1048576).toFixed(1)} MB. Save just the pages you need, or use a screenshot.`);
+                }
+                req.media_type = blob.type || ai.file.type;
+                req.data = await base64(blob);
+            } else if (ai.kind === 'url') {
+                req.url = $('#cm-ai-url').value.trim();
+                if (!/^https?:\/\/\S+$/i.test(req.url)) throw new Error('Enter the page’s address, starting with https://');
+            } else {
+                req.text = $('#cm-ai-text').value.trim();
+                if (!req.text) throw new Error('Paste the stat block’s text first.');
+            }
+        } catch (e) {
+            return show($('#cm-ai-result'), esc(e.message), false);
+        }
+        btn.disabled = true;
+        $('#cm-ai-busy').hidden = false;
+        show($('#cm-ai-result'), '', true);
+        $('#cm-ai-table').hidden = true;
+        try {
+            const r = await api('extract', req);
+            if (ai.status) { ai.status.used_today = r.used_today; aiLeft(); }
+            aiFound = r.monsters.map(aiForm);
+            const notes = r.notes ? ` <span class="muted">Claude says: ${esc(r.notes)}</span>` : '';
+            if (!aiFound.length) {
+                show($('#cm-ai-result'), `No stat block found.${notes}`, false);
+            } else if (aiFound.length === 1) {
+                show($('#cm-ai-result'), `✓ Read ${esc(aiFound[0].name)}. It's open in the editor below.${notes}`, true);
+                aiOpen(0);
+            } else {
+                show($('#cm-ai-result'), `✓ Found ${aiFound.length} monsters. Open each one to check and save it.${notes}`, true);
+                $('#cm-ai-rows').innerHTML = aiFound.map((f, i) => `<tr><td>${esc(f.name || '(no name)')}</td><td>${esc(f.cr)}</td>
+                    <td>${esc(f.ac)}</td><td>${esc(f.hp)}</td><td>${esc(f.type)}</td><td><button data-open="${i}">Open</button></td></tr>`).join('');
+                $('#cm-ai-table').hidden = false;
+            }
+        } catch (e) {
+            show($('#cm-ai-result'), esc(e.message), false);
+        } finally {
+            btn.disabled = false;
+            $('#cm-ai-busy').hidden = true;
+        }
+    });
+
     window.addEventListener('beforeunload', (e) => { if (st.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
     // ---- Start ---------------------------------------------------------------------------
     (async () => {
         await loadList();
+        loadAiStatus();
         const q = new URLSearchParams(location.search);
         if (q.get('edit')) edit(q.get('edit'));
         else if (q.has('new')) openEditor();
