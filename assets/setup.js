@@ -226,6 +226,151 @@
         }
     }
 
+    // ---- optional: shared library ------------------------------------------
+    function libSummary(l) {
+        if (!l.configured) return '';
+        const when = l.synced_at ? new Date(l.synced_at * 1000).toLocaleString() : 'never';
+        return `Connected to ${esc(l.url)}${l.user ? ` as ${esc(l.user)}` : ''}: ${l.monsters.toLocaleString()} monsters`
+            + `${l.custom ? ` (${l.custom} custom)` : ''} and ${l.spells.toLocaleString()} spells. Last synced ${esc(when)}.`;
+    }
+    function renderLibrary() {
+        const l = st.status.library;
+        $('#lib-on').hidden = !l.configured;
+        $('#lib-join').hidden = l.configured;
+        $('#lib-key-saved').hidden = !l.configured;
+        if (l.configured && !$('#lib-url').value) $('#lib-url').value = l.url;
+        done('#step-library', l.configured);
+        // Connected before roles were remembered (role unknown): ask the library, and show People only if it answers.
+        const maybeAdmin = l.configured && l.role !== 'member';
+        $('#lib-people').hidden = !(l.configured && l.role === 'admin');
+        if (maybeAdmin) loadPeople(l.role !== 'admin');
+    }
+
+    // ---- people (library admins only) ----
+    const when = (s) => {
+        if (!s) return 'never';
+        const d = new Date(s.replace(' ', 'T') + 'Z'); // the library stores UTC
+        return isNaN(d) ? s : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    };
+    function renderPeople(p) {
+        $('#people-rows').innerHTML = p.users.map((u) => {
+            const me = u.id === p.me;
+            return `<tr class="${u.disabled ? 'off' : ''}" data-id="${u.id}">
+                <td>${esc(u.name)}${me ? ' <span class="muted">(you)</span>' : ''}</td>
+                <td>${u.role === 'admin' ? 'Admin' : 'Member'}</td>
+                <td>${esc(when(u.last_seen))}</td>
+                <td>${me ? '' : `
+                    <button data-act="role" data-role="${u.role === 'admin' ? 'member' : 'admin'}">${u.role === 'admin' ? 'Make member' : 'Make admin'}</button>
+                    <button data-act="toggle" data-off="${u.disabled ? 0 : 1}">${u.disabled ? 'Turn on' : 'Turn off'}</button>`}
+                    <button data-act="reinvite" title="A new link for a new computer or a lost key. Their old key stops working once it's used.">New link</button></td>
+            </tr>`;
+        }).join('');
+        $('#invites-wrap').hidden = !p.invites.length;
+        $('#invite-rows').innerHTML = p.invites.map((i) => `<li>
+            <span>${esc(i.name)}${i.user_id ? ' <span class="muted">(new link)</span>' : ''}${i.role === 'admin' ? ' · admin' : ''}
+                <span class="muted small">· expires ${esc(when(i.expires_at))}</span></span>
+            <button class="linkish" data-cancel="${i.id}">Cancel</button></li>`).join('');
+    }
+    async function loadPeople(quiet = false) {
+        try {
+            renderPeople(await api('library_people'));
+            $('#lib-people').hidden = false;
+        } catch (e) {
+            if (!quiet) show($('#people-result'), esc(e.message), false);
+        }
+    }
+    function showInvite(r) {
+        $('#invite-for').textContent = `Invite link for ${r.name}${r.role === 'admin' ? ' (admin)' : ''}:`;
+        $('#invite-link').value = r.link;
+        $('#invite-expires').textContent = when(r.expires_at);
+        $('#invite-out').hidden = false;
+        $('#invite-link').select();
+    }
+    async function peopleAction(btn, action, body, after) {
+        btn.disabled = true;
+        show($('#people-result'), '', true);
+        try {
+            const r = await api(action, body);
+            if (after) after(r);
+            await loadPeople();
+        } catch (e) {
+            show($('#people-result'), esc(e.message), false);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+    $('#btn-invite').addEventListener('click', () => {
+        const name = $('#invite-name').value.trim();
+        if (!name) return show($('#people-result'), 'Type their name first', false);
+        peopleAction($('#btn-invite'), 'library_invite', { name, admin: $('#invite-admin').checked }, (r) => {
+            $('#invite-name').value = '';
+            $('#invite-admin').checked = false;
+            showInvite(r);
+        });
+    });
+    $('#invite-name').addEventListener('keydown', (e) => e.key === 'Enter' && $('#btn-invite').click());
+    $('#btn-invite-copy').addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText($('#invite-link').value);
+            $('#btn-invite-copy').textContent = 'Copied';
+        } catch (_) {
+            $('#invite-link').select();
+            document.execCommand('copy');
+            $('#btn-invite-copy').textContent = 'Copied';
+        }
+        setTimeout(() => ($('#btn-invite-copy').textContent = 'Copy'), 1500);
+    });
+    $('#people-rows').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-act]');
+        if (!b) return;
+        const id = Number(b.closest('tr').dataset.id);
+        const name = b.closest('tr').cells[0].textContent.trim();
+        if (b.dataset.act === 'role') peopleAction(b, 'library_update_user', { id, role: b.dataset.role });
+        if (b.dataset.act === 'toggle') {
+            if (b.dataset.off === '1' && !confirm(`Turn off ${name}'s access? Their app keeps what it already has but stops getting updates.`)) return;
+            peopleAction(b, 'library_update_user', { id, disabled: b.dataset.off === '1' });
+        }
+        if (b.dataset.act === 'reinvite') peopleAction(b, 'library_invite', { user_id: id }, showInvite);
+    });
+    $('#invite-rows').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-cancel]');
+        if (b) peopleAction(b, 'library_cancel_invite', { id: Number(b.dataset.cancel) }, () => ($('#invite-out').hidden = true));
+    });
+    async function libAction(btn, busy, action, body, msg) {
+        const label = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = busy;
+        try {
+            const r = await api(action, body);
+            st.status = await api('status');
+            $('#back-link').hidden = !st.status.configured;
+            renderLibrary();
+            show($('#lib-result'), msg(r), true);
+        } catch (e) {
+            show($('#lib-result'), esc(e.message), false);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = label;
+        }
+    }
+    $('#btn-lib-save').addEventListener('click', () => libAction($('#btn-lib-save'), 'Connecting… (the first sync takes a moment)',
+        'save_library', { url: $('#lib-url').value, key: $('#lib-key').value }, (r) => {
+            $('#lib-key').value = '';
+            return '✓ ' + libSummary(r.library);
+        }));
+    $('#btn-lib-join').addEventListener('click', () => libAction($('#btn-lib-join'), 'Joining… (the first sync takes a moment)',
+        'save_library', { invite: $('#lib-invite').value }, (r) => {
+            $('#lib-invite').value = '';
+            return `✓ Welcome, ${esc(r.me.name)}. ` + libSummary(r.library);
+        }));
+    $('#lib-invite').addEventListener('keydown', (e) => e.key === 'Enter' && $('#btn-lib-join').click());
+    $('#btn-lib-sync').addEventListener('click', () => libAction($('#btn-lib-sync'), 'Syncing…', 'sync_library', {},
+        (r) => `✓ ${r.sync.monsters + r.sync.spells ? `${r.sync.monsters} monsters and ${r.sync.spells} spells updated.` : 'Already up to date.'} ${libSummary(r.library)}`));
+    $('#btn-lib-remove').addEventListener('click', () => libAction($('#btn-lib-remove'), 'Removing…', 'remove_library', {}, () => {
+        $('#lib-url').value = '';
+        return 'Stopped using the library. Its key is forgotten.';
+    }));
+
     // ---- optional: 5e Artisanal Database -----------------------------------
     function renderAdb() {
         const on = !!st.status.adb;
@@ -405,6 +550,9 @@
         const ok = renderRequirements();
         unlock('#step-token', ok);
         unlock('#step-adb', ok);
+        unlock('#step-library', ok);
+        renderLibrary();
+        if (st.status.library.configured) show($('#lib-result'), libSummary(st.status.library), true);
         unlock('#step-gen', ok);
         renderGen();
         if (ok && st.status.gen.configured) genConnect(); // show the saved model and quality

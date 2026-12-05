@@ -103,6 +103,72 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
         <p id="save-done" hidden><a class="button primary" href="./">Open Encounter Manager →</a></p>
     </section>
 
+    <!-- Optional: shared library -->
+    <section class="step locked" id="step-library">
+        <h2><span class="num">+</span> Shared monster library <span class="muted small">optional</span></h2>
+        <p>If someone runs an <strong>Encounter Manager library</strong> for your group, it gives you all the 5e Artisanal
+            Database's monsters and spells, plus the group's custom monsters, without needing the database on this computer.
+            Ask whoever runs it for an invite link.</p>
+        <div id="lib-join">
+            <h3>Have an invite?</h3>
+            <div class="row-form">
+                <input id="lib-invite" type="text" placeholder="https://library.example.com/invite/emi_…" autocomplete="off"
+                       spellcheck="false" aria-label="Invite link">
+                <button id="btn-lib-join" class="primary">Join</button>
+            </div>
+            <p class="muted small">Paste the whole link you were sent. It works once, so you won't need it again.</p>
+        </div>
+        <details id="lib-manual">
+            <summary class="small">Connect with an address and key instead</summary>
+            <div class="col-grid" style="margin:8px 0">
+                <label for="lib-url">Library address</label>
+                <input id="lib-url" type="url" placeholder="https://library.example.com" autocomplete="off" spellcheck="false">
+                <div class="note"></div>
+                <label for="lib-key">Your library key</label>
+                <input id="lib-key" type="password" placeholder="eml_…" autocomplete="off" spellcheck="false">
+                <div class="note" id="lib-key-saved" hidden>A key is already saved. Leave the box empty to keep it.</div>
+            </div>
+            <p><button id="btn-lib-save">Connect and sync</button></p>
+        </details>
+        <p id="lib-result" class="result" hidden></p>
+        <p id="lib-on" class="small" hidden><button id="btn-lib-sync">Sync now</button>
+            <button id="btn-lib-remove" class="linkish">Stop using the library</button>
+            <span class="muted">(monster search goes back to the folder below, or Notion)</span></p>
+
+        <div id="lib-people" hidden>
+            <h3>People</h3>
+            <p class="muted small">Who can use the library. You see this because you're one of its admins.</p>
+            <table class="people">
+                <thead><tr><th>Name</th><th>Role</th><th>Last synced</th><th></th></tr></thead>
+                <tbody id="people-rows"></tbody>
+            </table>
+            <div id="invites-wrap" hidden>
+                <h3>Invites not used yet</h3>
+                <ul id="invite-rows" class="plain"></ul>
+            </div>
+            <h3>Invite someone</h3>
+            <div class="row-form">
+                <input id="invite-name" type="text" placeholder="Their name" maxlength="60" autocomplete="off" aria-label="Their name"
+                       style="font-family:inherit">
+                <label class="small" style="align-self:center"><input id="invite-admin" type="checkbox"> Admin</label>
+                <button id="btn-invite" class="primary">Make invite link</button>
+            </div>
+            <div id="invite-out" class="invite-out" hidden>
+                <p class="small" id="invite-for"></p>
+                <div class="row-form">
+                    <input id="invite-link" type="text" readonly aria-label="Invite link">
+                    <button id="btn-invite-copy">Copy</button>
+                </div>
+                <p class="muted small">Send it to them however you like. It works once and expires <span id="invite-expires"></span>.
+                    It's only shown now; if it gets lost, cancel it and make another.</p>
+            </div>
+            <p id="people-result" class="result" hidden></p>
+        </div>
+        <p class="muted small">The app copies the library to this computer and checks for changes each time you open it,
+            so it keeps working without internet. While the library is in use, it's where monsters and spells come from;
+            a 5e Artisanal Database folder below is then only used for links to its own pages.</p>
+    </section>
+
     <!-- Optional: 5eADB -->
     <section class="step locked" id="step-adb">
         <h2><span class="num">+</span> Monsters from the 5e Artisanal Database <span class="muted small">optional</span></h2>

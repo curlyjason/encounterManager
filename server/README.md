@@ -1,0 +1,74 @@
+# Encounter Manager Library (server)
+
+The shared library of monsters, spells and (later) images that copies of Encounter Manager sync from.
+It's a small PHP app with its own SQLite database. It isn't part of the app zip that players and DMs download.
+
+## Needs
+
+PHP 8.1+ with pdo_sqlite (and zlib for compressed responses). Any cheap PHP host works.
+
+## Install
+
+1. Upload the `server/` folder. Point the site's web root at `server/public/` (if the host can't do that,
+   the `.htaccess` files in `lib/`, `bin/` and `data/` keep those folders private under Apache).
+2. Make `server/data/` writable by the web server. The database `data/library.sqlite` is created on first use.
+3. Optional: `server/config.php` returning `['name' => 'Our Library', 'data_dir' => '/path/outside/web/root']`.
+4. Make yourself an admin key (over SSH, or run it locally and upload `data/library.sqlite`):
+
+   ```
+   php bin/user.php add "Your Name" --admin
+   ```
+
+   After that, add people from the app instead: connect to the library in **⚙ Setup → Shared monster library**
+   with your admin key, and a **People** list appears there. **Invite someone** makes a one-time link (good for
+   7 days) that they paste into their own Setup; their app trades it for a key of its own, so nobody has to
+   pass keys around. **New link** does the same for someone who lost their key or has a new computer, and
+   **Turn off** stops someone's access. (`bin/user.php` still works for all of this from the command line.)
+
+## Reading stat blocks with Claude (optional)
+
+People can have Claude copy a monster from a web page, a PDF, a screenshot or pasted text into the custom
+monster form. It uses **your** Anthropic API key, so nobody else needs an AI account.
+
+1. Get an API key at https://platform.claude.com (Settings → API keys) and add some credit.
+2. In `server/`, install the Anthropic SDK (again after any `git pull` that changes `composer.lock`):
+
+   ```
+   composer install --no-dev
+   ```
+
+   No `composer` on the host? `curl -sS https://getcomposer.org/installer | php`, then `php composer.phar install --no-dev`.
+3. Add the key to `server/config.php`:
+
+   ```php
+   'ai' => [
+       'anthropic_key' => 'sk-ant-…',
+       'daily_limit'   => 20,   // reads per member per day (admins have no limit); optional
+       'model'         => 'claude-opus-5-5', // optional
+   ],
+   ```
+
+Each read is logged in the `ai_usage` table (who, what, tokens). A screenshot of one stat block costs a few
+cents; a PDF costs more per page. `public/.user.ini` raises PHP's upload limit to 40 MB for PDFs.
+
+## Load and update the 5e Artisanal Database
+
+On your own computer, with the release's zip (or an unzipped folder):
+
+```
+php server/bin/adb-import.php ~/Downloads/5e_artisanal_database.zip --server=https://library.example.com --key=eml_…
+```
+
+That only shows what would change. Add `--apply` to send it. Monsters and spells are matched by their path
+in the database: new ones are added, changed ones are updated (the old version is kept in history), and ones
+that left the database are retired, never deleted. Custom monsters made in the library are never touched.
+Use `--no-custom` when reading your own working copy, whose `custom` folders hold your homebrew.
+
+## Try it locally
+
+```
+LIBRARY_DATA_DIR=/tmp/library php server/bin/user.php add "Me" --admin
+LIBRARY_DATA_DIR=/tmp/library php -S 127.0.0.1:8790 -t server/public server/public/index.php
+```
+
+API: see the top of `public/index.php`.

@@ -34,7 +34,7 @@ function adb_by_ref(string $ref): ?array
     static $index = null;
     if ($index === null) {
         $index = [];
-        foreach (adb_monsters() as $m) {
+        foreach (adb_monsters(true) as $m) {
             if (!empty($m['ref'])) {
                 $index[$m['ref']] = $m;
             }
@@ -69,6 +69,10 @@ function guess_ref(array $c): ?string
 /** Markdown for an "adb:" ref, with the top "# Name" heading taken off (the view shows its own header). */
 function adb_markdown(string $ref): ?string
 {
+    if (lib_configured()) {
+        $md = lib_markdown(substr($ref, 4));
+        return $md === null ? null : trim((string) preg_replace('~\A\s*#\s+[^\n]*\n~', '', $md));
+    }
     $cfg = adb_config();
     if (!$cfg) {
         return null;
@@ -151,11 +155,13 @@ function statblock_data(?array $c, ?string $ref): array
 
     if ($ref && str_starts_with($ref, 'adb:') && adb_configured()) {
         $m = adb_by_ref($ref);
-        if ($m) {
+        if ($m && $m['name'] !== '') { // no name: someone else's custom monster that they've made private
             $out = array_merge($out, [
                 'name' => $m['name'], 'type' => $m['type'], 'source' => $m['source'], 'cr' => format_cr($m['cr']),
                 'ac' => $m['ac'], 'hp' => $m['hp'], 'init' => $m['init'], 'link' => $m['link'],
                 'legendary' => $m['legendary'], 'origin' => 'adb',
+                // A custom monster from the library: who can change it (shows an Edit link).
+                'custom' => $m['custom'] ?? null,
             ]);
             $out['markdown'] = adb_markdown($ref);
         }

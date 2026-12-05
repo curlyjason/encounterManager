@@ -1,0 +1,70 @@
+/* Custom monsters page (custom.php). Builds on app.css, setup.css and statblock.css. */
+.cm-page .wizard { max-width: 1240px; }
+.cm-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.cm-list-head h2 { margin: 0; }
+.cm-list-actions { display: flex; gap: 8px; align-items: center; }
+#cm-filter { width: 180px; }
+
+.cm-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cm-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.cm-table td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cm-table td:last-child { text-align: right; white-space: nowrap; }
+.cm-table tr.off td { color: var(--muted); }
+.cm-table a { color: var(--accent); }
+.cm-table button { font-size: 12px; padding: 3px 8px; }
+
+.cm-drop {
+    border: 2px dashed var(--line); border-radius: var(--radius); padding: 22px; text-align: center; margin: 10px 0;
+}
+.cm-drop.over { border-color: var(--accent); background: var(--accent-soft); }
+
+.cm-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.cm-tabs button { border: none; border-radius: 0; background: none; padding: 5px 14px; }
+.cm-tabs button.on { background: var(--accent); color: #fff; }
+.cm-note { background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; }
+
+.cm-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 960px) { .cm-split { grid-template-columns: 1fr; } }
+.cm-preview-wrap { position: sticky; top: 12px; }
+.cm-preview-label { margin-bottom: 4px; }
+.cm-preview { border: 1px solid var(--line); border-radius: var(--radius); max-height: calc(100vh - 80px); overflow: auto; }
+.cm-preview .sb-art-btn, .cm-preview .sb-bar { display: none; }
+.cm-problems { color: var(--warn); font-size: 13px; margin: 8px 0; padding-left: 18px; }
+
+.cm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-bottom: 10px; }
+.cm-field { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.cm-field > span:first-child { color: var(--muted); font-size: 12px; }
+.cm-field input, .cm-field select, .cm-field textarea { width: 100%; }
+.cm-edit textarea { font: inherit; resize: vertical; }
+
+.cm-abil, .cm-section { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 0 0 10px; }
+.cm-abil legend, .cm-section legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
+.cm-abil { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.cm-ab { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; }
+.cm-ab input[type="number"] { width: 100%; text-align: center; }
+@media (max-width: 560px) { .cm-abil { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cm-grid { grid-template-columns: 1fr; } }
+
+.cm-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 6px; padding: 6px 0; border-top: 1px dashed var(--line); }
+.cm-item:first-child { border-top: none; }
+.cm-item input { grid-column: 1; font-weight: 600; }
+.cm-item textarea { grid-column: 1; }
+.cm-item-btns { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 2px; }
+.cm-item-btns button { padding: 1px 6px; font-size: 11px; }
+.cm-section .linkish { margin-top: 4px; }
+
+#cm-md { width: 100%; min-height: 560px; font: 12px/1.5 ui-monospace, Menlo, monospace; }
+
+.cm-save-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cm-save-row label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.cm-spacer { flex: 1; }
+button.danger-text { color: var(--danger); }
+
+/* Read with Claude */
+#cm-ai .cm-tabs { margin: 4px 0 10px; }
+.cm-ai-pane { margin-bottom: 10px; }
+.cm-ai-picked { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; }
+.cm-ai-picked img { max-height: 120px; max-width: 220px; border: 1px solid var(--line); border-radius: 4px; }
+.cm-ai-hint { max-width: 420px; }
+#cm-ai-busy::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%;
+    border: 2px solid var(--accent); border-right-color: transparent; animation: cm-spin .8s linear infinite; vertical-align: -1px; }
+@keyframes cm-spin { to { transform: rotate(360deg); } }
