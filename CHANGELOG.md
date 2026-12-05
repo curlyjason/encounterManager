@@ -4,6 +4,24 @@ Each release lists what changed. Newest first.
 
 <!-- new releases go below this line -->
 
+## 2.5.0 — 2026-12-05
+
+### New: monster art shared through your library
+
+If you're in a shared monster library, its monster art now lives there too: everyone in the group sees the same pictures, and new ones arrive on your next sync, with no update needed.
+
+- Add art as before: **+ Add art** on any stat block. Art you can share (your own, CC0, CC BY, CC BY-SA or AI-generated) is sent to the library.
+- Whoever runs the library approves new art. Until then you see yours, marked **waiting for an admin to approve it**. If it isn't approved, it stays on your computer for you, with the admin's note.
+- **Personal use only** art still never leaves your computer.
+- Admins: the **Monster images** page lists art **Waiting for approval**, with **Approve** and **Turn down**. It also offers to send art you made before joining, and (once) to copy the app's GitHub collection into the library.
+- Not in a library? Nothing changes: you still get the shared collection from GitHub.
+
+### New: AI art without an OpenAI account
+
+If your library's owner has added an OpenAI key, **+ Add art → Generate with AI** works for everyone in the group, with no OpenAI account of your own. The art form shows how many pictures you have left today. Pictures you keep go through approval like any other art.
+
+You can still use your own OpenAI key from **⚙ Setup** if you're not in a library (or yours doesn't offer AI art).
+
 ## 2.4.0 — 2026-12-05
 
 ### New: a shared monster library
