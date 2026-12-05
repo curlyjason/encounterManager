@@ -1,0 +1,188 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * The shared library's web API. Every request needs a library key (see bin/user.php).
+ *
+ *   GET  /api/me                          who the key belongs to
+ *   GET  /api/status                      current rev and counts
+ *   GET  /api/sync?since=N&limit=500      monsters and spells changed after rev N, oldest change first
+ *   GET  /api/admin/hashes?kind=monster   key → [hash, retired, name] for every Artisanal Database record   (admin)
+ *   POST /api/admin/imports               start an import: {label}                                      (admin)
+ *   POST /api/admin/imports/{id}/batch    {monsters: {upsert: [...], retire: [keys]}, spells: {...}}   (admin)
+ *   POST /api/admin/imports/{id}/finish                                                                (admin)
+ *
+ * Run locally:  php -S 127.0.0.1:8790 -t server/public server/public/index.php
+ */
+require __DIR__ . '/../lib/db.php';
+require __DIR__ . '/../lib/auth.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+// A first sync is ~9 MB of JSON; gzip makes it ~2 MB.
+if (str_contains((string) ($_SERVER['HTTP_ACCEPT_ENCODING'] ?? ''), 'gzip') && !ini_get('zlib.output_compression')) {
+    ob_start('ob_gzhandler');
+}
+
+function reply(array $data, int $code = 200): never
+{
+    http_response_code($code);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+function fail(string $msg, int $code = 400): never
+{
+    reply(['error' => $msg], $code);
+}
+
+function body(): array
+{
+    $raw = (string) file_get_contents('php://input');
+    if (($_SERVER['HTTP_CONTENT_ENCODING'] ?? '') === 'gzip') {
+        $raw = (string) @gzdecode($raw);
+    }
+    $data = json_decode($raw, true);
+    if (!is_array($data)) {
+        fail('Expected a JSON body');
+    }
+    return $data;
+}
+
+function require_admin(array $user): void
+{
+    if ($user['role'] !== 'admin') {
+        fail('Only an admin can do that', 403);
+    }
+}
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$path = '/' . trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
+// Installed in a subfolder (https://example.com/library/api/...): only the part from /api on matters.
+$path = preg_replace('~^.*?(?=/api(/|$))~', '', $path);
+
+try {
+    $user = user_for_key(request_key()) ?? fail('A valid library key is needed', 401);
+
+    if ($method === 'GET' && $path === '/api/me') {
+        reply(['id' => $user['id'], 'name' => $user['name'], 'role' => $user['role'], 'library' => library_config()['name']]);
+    }
+
+    if ($method === 'GET' && $path === '/api/status') {
+        $pdo = ldb();
+        $count = fn($t) => $pdo->query("SELECT origin, retired, COUNT(*) n FROM $t GROUP BY origin, retired")->fetchAll();
+        reply([
+            'rev'         => current_rev(),
+            'monsters'    => $count('monsters'),
+            'spells'      => $count('spells'),
+            'last_import' => $pdo->query('SELECT * FROM imports WHERE finished = 1 ORDER BY id DESC LIMIT 1')->fetch() ?: null,
+        ]);
+    }
+
+    if ($method === 'GET' && $path === '/api/sync') {
+        $since = max(0, (int) ($_GET['since'] ?? 0));
+        $limit = min(2000, max(1, (int) ($_GET['limit'] ?? 500)));
+        $pdo = ldb();
+        // Private custom records only go to their owner.
+        $visible = 'rev > :since AND (private = 0 OR owner_id = :me)';
+        $st = $pdo->prepare(
+            "SELECT 'monster' AS kind, key, rev FROM monsters WHERE $visible
+             UNION ALL SELECT 'spell', key, rev FROM spells WHERE $visible
+             ORDER BY rev LIMIT :lim");
+        $st->bindValue(':since', $since, PDO::PARAM_INT);
+        $st->bindValue(':me', $user['id'], PDO::PARAM_INT);
+        $st->bindValue(':lim', $limit + 1, PDO::PARAM_INT);
+        $st->execute();
+        $refs = $st->fetchAll();
+        $more = count($refs) > $limit;
+        $refs = array_slice($refs, 0, $limit);
+
+        $out = ['monsters' => [], 'spells' => []];
+        foreach (['monster' => 'monsters', 'spell' => 'spells'] as $kind => $table) {
+            $keys = array_column(array_filter($refs, fn($r) => $r['kind'] === $kind), 'key');
+            foreach (array_chunk($keys, 500) as $chunk) {
+                $q = $pdo->prepare("SELECT * FROM $table WHERE key IN (" . implode(',', array_fill(0, count($chunk), '?')) . ')');
+                $q->execute($chunk);
+                foreach ($q as $row) {
+                    unset($row['hash'], $row['created_at']);
+                    if ($kind === 'spell') {
+                        $row['data'] = json_decode($row['data'], true);
+                    }
+                    $out[$table][] = $row;
+                }
+            }
+        }
+        $last = $refs ? (int) end($refs)['rev'] : $since;
+        reply(['since' => $since, 'next' => $last, 'more' => $more, 'rev' => current_rev()] + $out);
+    }
+
+    if ($method === 'GET' && $path === '/api/admin/hashes') {
+        require_admin($user);
+        $kind = (string) ($_GET['kind'] ?? 'monster');
+        $table = library_table($kind);
+        $out = [];
+        foreach (ldb()->query("SELECT key, hash, retired, name, source FROM $table WHERE origin = 'adb'") as $r) {
+            $out[$r['key']] = [$r['hash'], (int) $r['retired'], "{$r['name']} ({$r['source']})"];
+        }
+        reply(['kind' => $kind, 'hashes' => (object) $out]);
+    }
+
+    if ($method === 'POST' && $path === '/api/admin/imports') {
+        require_admin($user);
+        $b = body();
+        ldb()->prepare('INSERT INTO imports (label, user_id) VALUES (?, ?)')
+            ->execute([mb_substr(trim((string) ($b['label'] ?? '')), 0, 200), $user['id']]);
+        reply(['id' => (int) ldb()->lastInsertId()]);
+    }
+
+    if ($method === 'POST' && preg_match('~^/api/admin/imports/(\d+)/(batch|finish)$~', $path, $m)) {
+        require_admin($user);
+        $pdo = ldb();
+        $st = $pdo->prepare('SELECT * FROM imports WHERE id = ?');
+        $st->execute([(int) $m[1]]);
+        $import = $st->fetch() ?: fail('No such import', 404);
+        if ($import['finished']) {
+            fail('That import is already finished');
+        }
+        if ($m[2] === 'finish') {
+            $pdo->prepare('UPDATE imports SET finished = 1 WHERE id = ?')->execute([$import['id']]);
+            $st->execute([$import['id']]);
+            reply(['import' => $st->fetch(), 'rev' => current_rev()]);
+        }
+
+        $b = body();
+        $who = ['origin' => 'adb', 'user_id' => $user['id'], 'import_id' => (int) $import['id']];
+        $counts = ['added' => 0, 'changed' => 0, 'restored' => 0, 'same' => 0, 'retired' => 0];
+        $pdo->beginTransaction();
+        try {
+            foreach (['monster' => 'monsters', 'spell' => 'spells'] as $kind => $group) {
+                foreach ($b[$group]['upsert'] ?? [] as $r) {
+                    if (!is_array($r) || trim((string) ($r['key'] ?? '')) === '' || trim((string) ($r['name'] ?? '')) === '') {
+                        throw new RuntimeException("A $kind in the batch has no key or name");
+                    }
+                    $counts[library_upsert($kind, $r, $who)]++;
+                }
+                foreach ($b[$group]['retire'] ?? [] as $key) {
+                    $counts['retired'] += library_retire($kind, (string) $key, $who) ? 1 : 0;
+                }
+            }
+            $pdo->prepare('UPDATE imports SET added = added + ?, changed = changed + ?, restored = restored + ?, retired = retired + ? WHERE id = ?')
+                ->execute([$counts['added'], $counts['changed'], $counts['restored'], $counts['retired'], $import['id']]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        reply($counts + ['rev' => current_rev()]);
+    }
+
+    fail('Not found', 404);
+} catch (PDOException $e) {
+    error_log('Library database error: ' . $e);
+    fail('Something went wrong with the library database', 500);
+} catch (RuntimeException | InvalidArgumentException $e) {
+    fail($e->getMessage());
+} catch (Throwable $e) {
+    error_log('Library error: ' . $e);
+    fail('Something went wrong on the library server', 500);
+}

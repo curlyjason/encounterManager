@@ -1,0 +1,44 @@
+# Encounter Manager Library (server)
+
+The shared library of monsters, spells and (later) images that copies of Encounter Manager sync from.
+It's a small PHP app with its own SQLite database. It isn't part of the app zip that players and DMs download.
+
+## Needs
+
+PHP 8.1+ with pdo_sqlite (and zlib for compressed responses). Any cheap PHP host works.
+
+## Install
+
+1. Upload the `server/` folder. Point the site's web root at `server/public/` (if the host can't do that,
+   the `.htaccess` files in `lib/`, `bin/` and `data/` keep those folders private under Apache).
+2. Make `server/data/` writable by the web server. The database `data/library.sqlite` is created on first use.
+3. Optional: `server/config.php` returning `['name' => 'Our Library', 'data_dir' => '/path/outside/web/root']`.
+4. Make yourself an admin key (over SSH, or run it locally and upload `data/library.sqlite`):
+
+   ```
+   php bin/user.php add "Your Name" --admin
+   ```
+
+   Add other people the same way without `--admin`. Each key is shown once.
+
+## Load and update the 5e Artisanal Database
+
+On your own computer, with the release's zip (or an unzipped folder):
+
+```
+php server/bin/adb-import.php ~/Downloads/5e_artisanal_database.zip --server=https://library.example.com --key=eml_…
+```
+
+That only shows what would change. Add `--apply` to send it. Monsters and spells are matched by their path
+in the database: new ones are added, changed ones are updated (the old version is kept in history), and ones
+that left the database are retired, never deleted. Custom monsters made in the library are never touched.
+Use `--no-custom` when reading your own working copy, whose `custom` folders hold your homebrew.
+
+## Try it locally
+
+```
+LIBRARY_DATA_DIR=/tmp/library php server/bin/user.php add "Me" --admin
+LIBRARY_DATA_DIR=/tmp/library php -S 127.0.0.1:8790 -t server/public server/public/index.php
+```
+
+API: see the top of `public/index.php`.
