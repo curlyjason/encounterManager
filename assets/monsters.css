@@ -64,3 +64,4 @@
     .mon-layout { grid-template-columns: 1fr; }
     .mon-side { position: static; max-height: none; order: -1; }
 }
+.mon-more { padding: 12px; text-align: center; }

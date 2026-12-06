@@ -3,7 +3,8 @@
     const $ = (s, el = document) => el.querySelector(s);
     const $$ = (s, el = document) => [...el.querySelectorAll(s)];
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const PAGE = 250;
+    const CHUNK = 120; // rows added at a time as you scroll
+    const collate = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true }).compare;
     const CRS = [0, 0.125, 0.25, 0.5, ...Array.from({ length: 30 }, (_, i) => i + 1)];
     const crText = (cr) => cr == null ? '—' : ({ 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' }[cr] || String(cr));
     const SOURCE_SAYS = { srd: 'from the SRD', name: 'copied from the SRD monster of the same name', claude: 'suggested by Claude' };
@@ -17,7 +18,7 @@
         return json;
     }
 
-    const st = { all: [], shown: [], limit: PAGE, sort: 'n', dir: 1, envs: [], envLabel: {}, library: false, admin: false,
+    const st = { all: [], sorted: [], shown: [], rendered: 0, sort: 'n', dir: 1, envs: [], envLabel: {}, library: false, admin: false,
         pick: null, pickEnvs: null, draft: null };
 
     // ---- Filters ----------------------------------------------------------------------------
@@ -54,33 +55,35 @@
         }
     }
 
+    /** Keep a sorted copy of every monster, so filtering never has to sort again. */
+    function sortAll() {
+        const k = st.sort, d = st.dir;
+        const num = k === 'cr';
+        st.sorted = st.all.slice().sort((a, b) => (num ? ((a.cr ?? -1) - (b.cr ?? -1)) : collate(a[k] || '', b[k] || '')) * d
+            || collate(a.n, b.n));
+        $$('.mon-table th[data-sort]').forEach((th) => {
+            th.classList.toggle('sorted', th.dataset.sort === k);
+            th.dataset.dir = th.dataset.sort === k ? (d > 0 ? '▲' : '▼') : '';
+        });
+    }
+
     function apply() {
         const q = fval('q').trim().toLowerCase();
-        const lo = Number(fval('crmin')), hi = Number(fval('crmax'));
+        const a = Number(fval('crmin')), b = Number(fval('crmax'));
+        const lo = Math.min(a, b), hi = Math.max(a, b), allCr = lo === 0 && hi === 30;
         const [type, env, src] = [fval('type'), fval('env'), fval('src')];
         const [leg, art, custom] = [fval('leg'), fval('art'), fval('custom')];
-        st.shown = st.all.filter((m) => {
-            if (q && !m.n.toLowerCase().includes(q)) return false;
-            if (m.cr != null && (m.cr < Math.min(lo, hi) || m.cr > Math.max(lo, hi))) return false;
+        st.shown = st.sorted.filter((m) => {
+            if (q && !m._n.includes(q)) return false;
+            if (!allCr && m.cr != null && (m.cr < lo || m.cr > hi)) return false;
             if (type && m.t !== type) return false;
             if (src && m.s !== src) return false;
             // "Any" monsters turn up wherever you look.
-            if (env === '-' ? m.e.length : env && !m.e.includes(env) && !m.e.includes('any')) return false;
+            if (env && (env === '-' ? m.e.length : !m.e.includes(env) && !m.e.includes('any'))) return false;
             if (leg && !m.l) return false;
             if (art && !m.a) return false;
             if (custom && !m.c) return false;
             return true;
-        });
-        const k = st.sort;
-        st.shown.sort((a, b) => {
-            const x = a[k] ?? -1, y = b[k] ?? -1;
-            return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * st.dir
-                || a.n.localeCompare(b.n);
-        });
-        st.limit = PAGE;
-        $$('.mon-table th[data-sort]').forEach((th) => {
-            th.classList.toggle('sorted', th.dataset.sort === k);
-            th.dataset.dir = th.dataset.sort === k ? (st.dir > 0 ? '▲' : '▼') : '';
         });
         saveFilters();
         draw();
@@ -90,28 +93,56 @@
         return ids.map((id) => `<span class="mon-chip">${esc(st.envLabel[id] || id)}</span>`).join('');
     }
 
+    /** A monster's row, built once and reused (cleared when its environments change). */
+    function rowHtml(m, i) {
+        if (!m._html) {
+            const showEnv = st.library && st.envs.length;
+            m._html = `<td>${esc(m.n)}${m.l ? ' <span class="mon-tag" title="Legendary">L</span>' : ''}${m.a ? ' <span class="mon-art" title="Has art">🖼</span>' : ''}</td>`
+                + `<td>${crText(m.cr)}</td><td>${esc(m.t)}</td>`
+                + (showEnv ? `<td class="mon-env-col">${chips(m.e)}</td>` : '')
+                + `<td class="muted small">${esc(m.s)}</td></tr>`;
+        }
+        return `<tr data-i="${i}"${st.pick?.k === m.k ? ' class="on"' : ''}>${m._html}`;
+    }
+
+    /** Start the list again from the top (after a filter or sort change). */
     function draw() {
         const n = st.shown.length;
         $('#mon-count').textContent = `${n.toLocaleString()} of ${st.all.length.toLocaleString()} monsters`;
-        const showEnv = st.library && st.envs.length;
-        $('#mon-rows').innerHTML = st.shown.slice(0, st.limit).map((m, i) => `
-            <tr data-i="${i}" class="${st.pick?.k === m.k ? 'on' : ''}" tabindex="-1">
-                <td>${esc(m.n)}${m.l ? ' <span class="mon-tag" title="Legendary">L</span>' : ''}${m.a ? ' <span class="mon-art" title="Has art">🖼</span>' : ''}</td>
-                <td>${crText(m.cr)}</td><td>${esc(m.t)}</td>
-                ${showEnv ? `<td class="mon-env-col">${chips(m.e)}</td>` : ''}
-                <td class="muted small">${esc(m.s)}</td>
-            </tr>`).join('') || `<tr><td colspan="5" class="muted">No monsters match.</td></tr>`;
-        $('#btn-more').hidden = n <= st.limit;
-        $('#btn-more').textContent = `Show more (${(n - st.limit).toLocaleString()} left)`;
+        st.rendered = 0;
+        $('#mon-rows').innerHTML = n ? '' : '<tr><td colspan="5" class="muted">No monsters match.</td></tr>';
+        $('#mon-more').hidden = true;
+        more();
     }
+
+    /** Add the next rows (at least up to row upTo), then keep going while the end of the list is near the screen. */
+    function more(upTo = 0) {
+        const n = st.shown.length;
+        if (st.rendered >= n) return;
+        const end = Math.min(n, Math.max(st.rendered + CHUNK, upTo + 1));
+        let html = '';
+        for (let i = st.rendered; i < end; i++) html += rowHtml(st.shown[i], i);
+        $('#mon-rows').insertAdjacentHTML('beforeend', html);
+        st.rendered = end;
+        $('#mon-more').hidden = end >= n;
+        requestAnimationFrame(nearEnd);
+    }
+    function nearEnd() {
+        const el = $('#mon-more');
+        if (!el.hidden && el.getBoundingClientRect().top < innerHeight + 900) more();
+    }
+    new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); }, { rootMargin: '0px 0px 900px 0px' })
+        .observe($('#mon-more'));
 
     // ---- The sidebar --------------------------------------------------------------------------
     async function pick(m, { scroll = false } = {}) {
         if (st.draft && !confirm('Leave without saving the environments you changed?')) return;
         st.pick = m;
         st.draft = null;
-        $$('#mon-rows tr.on').forEach((tr) => tr.classList.remove('on'));
-        const row = $$('#mon-rows tr').find((tr) => st.shown[Number(tr.dataset.i)]?.k === m.k);
+        $('#mon-rows tr.on')?.classList.remove('on');
+        const idx = st.shown.indexOf(m);
+        if (idx >= st.rendered) more(idx);
+        const row = idx < 0 ? null : $(`#mon-rows tr[data-i="${idx}"]`);
         row?.classList.add('on');
         if (scroll) row?.scrollIntoView({ block: 'nearest' });
         history.replaceState(null, '', `?m=${encodeURIComponent(m.k)}`);
@@ -177,9 +208,12 @@
             const r = await api('set_env', { key: m.k, envs });
             m.e = r.env.envs;
             m.es = 'person';
+            m._html = null;
             st.draft = null;
             drawEnvBox();
-            draw();
+            const idx = st.shown.indexOf(m);
+            const tr = idx < 0 ? null : $(`#mon-rows tr[data-i="${idx}"]`);
+            if (tr) tr.outerHTML = rowHtml(m, idx);
             msg('✓ Saved. Everyone gets it on their next sync.', true);
             loadEnvDetail(m);
         } catch (e) { msg(esc(e.message), false); }
@@ -247,13 +281,13 @@
     $$('.mon-table th[data-sort]').forEach((th) => th.addEventListener('click', () => {
         st.dir = st.sort === th.dataset.sort ? -st.dir : 1;
         st.sort = th.dataset.sort;
+        sortAll();
         apply();
     }));
     $('#mon-rows').addEventListener('click', (e) => {
         const tr = e.target.closest('tr[data-i]');
         if (tr) pick(st.shown[Number(tr.dataset.i)]);
     });
-    $('#btn-more').addEventListener('click', () => { st.limit += PAGE; draw(); });
     // ↑/↓ step through the list (when not typing in a box other than search).
     document.addEventListener('keydown', (e) => {
         if (!['ArrowDown', 'ArrowUp'].includes(e.key) || (e.target.matches('input, select, textarea') && e.target.id !== 'f-q')) return;
@@ -261,7 +295,6 @@
         const j = Math.max(0, Math.min(st.shown.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
         if (j === i || !st.shown[j]) return;
         e.preventDefault();
-        if (j >= st.limit) { st.limit += PAGE; draw(); }
         pick(st.shown[j], { scroll: true });
     });
     window.addEventListener('beforeunload', (e) => { if (st.draft) { e.preventDefault(); e.returnValue = ''; } });
@@ -270,6 +303,7 @@
         try {
             const r = await api('list');
             st.all = r.monsters;
+            for (const m of st.all) m._n = m.n.toLowerCase();
             st.library = r.library;
             st.admin = r.admin;
             st.envs = r.envs;
@@ -280,6 +314,7 @@
             } else if (st.pick) {
                 st.pick = st.all.find((m) => m.k === st.pick.k) || st.pick;
             }
+            sortAll();
             apply();
         } catch (e) {
             $('#mon-count').textContent = e.message;
@@ -291,8 +326,6 @@
         const want = new URLSearchParams(location.search).get('m');
         const m = want && st.all.find((x) => x.k === want);
         if (m) {
-            const i = st.shown.indexOf(m);
-            if (i >= st.limit) { st.limit = i + PAGE; draw(); }
             pick(m, { scroll: true });
         }
         fillStatus();

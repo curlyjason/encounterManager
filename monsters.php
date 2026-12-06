@@ -56,7 +56,7 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
                 </tr></thead>
                 <tbody id="mon-rows"></tbody>
             </table>
-            <p><button id="btn-more" hidden>Show more</button></p>
+            <div id="mon-more" class="mon-more muted small" hidden>Loading more…</div>
         </section>
 
         <aside class="mon-side" id="mon-side">

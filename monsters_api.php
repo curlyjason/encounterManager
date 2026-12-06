@@ -11,6 +11,10 @@ require __DIR__ . '/lib/images.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
+// The full list is ~600 KB of JSON; compressed it's a small fraction of that.
+if (str_contains((string) ($_SERVER['HTTP_ACCEPT_ENCODING'] ?? ''), 'gzip') && !ini_get('zlib.output_compression')) {
+    ob_start('ob_gzhandler');
+}
 
 function out(array $data, int $code = 200): never
 {
@@ -59,7 +63,7 @@ try {
                 $key = substr($m['ref'], 4); // "adb:<key>"
                 $e = $envs[$key] ?? null;
                 $rows[] = [
-                    'k' => $key, 'n' => $m['name'], 'cr' => $m['cr'], 'ac' => $m['ac'], 'hp' => $m['hp'], 't' => $m['type'],
+                    'k' => $key, 'n' => $m['name'], 'cr' => $m['cr'], 't' => $m['type'],
                     's' => $m['source'], 'l' => $m['legendary'] ? 1 : 0, 'c' => isset($m['custom']) ? 1 : 0,
                     'e' => $e && $e['envs'] !== '' ? explode(',', $e['envs']) : [], 'es' => $e['source'] ?? '',
                     'a' => isset($art[image_key($m['name'])]) ? 1 : 0,
