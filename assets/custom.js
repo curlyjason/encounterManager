@@ -527,7 +527,10 @@
         }
         const s = ai.status;
         // Members only see the button once it works; admins also see it when it still needs setting up.
-        $('#btn-ai').hidden = $('#btn-ai-create').hidden = !(s && (s.enabled || st.me?.role === 'admin'));
+        $('#btn-ai').hidden = !(s && (s.enabled || st.me?.role === 'admin'));
+        // Older library servers can only read stat blocks, not design monsters.
+        $('#btn-ai-create').hidden = $('#btn-ai').hidden || !s.describe;
+        $('#cm-ai-tabs [data-ai="describe"]').hidden = !s?.describe;
         aiLeft();
     }
     function aiLeft() {

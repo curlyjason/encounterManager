@@ -62,6 +62,7 @@ function ai_status(array $user): array
     return [
         'enabled' => $why === null, 'why' => $why, 'limit' => $limit,
         'used_today' => $why === null ? ai_used_today($user['id']) : 0,
+        'describe' => true, // this server can design monsters from a description (2.6)
     ];
 }
 
