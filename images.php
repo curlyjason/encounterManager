@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/lib/setup.php';
 require __DIR__ . '/lib/version.php';
+require __DIR__ . '/lib/monster_tabs.php';
 
 $allowed = setup_allowed();
 $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
@@ -18,13 +19,11 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
     <meta name="theme-color" content="#7c3aed">
     <link rel="stylesheet" href="assets/app.css?v=<?= $v('app.css') ?>">
     <link rel="stylesheet" href="assets/setup.css?v=<?= $v('setup.css') ?>">
+    <link rel="stylesheet" href="assets/monsters.css?v=<?= $v('monsters.css') ?>">
 </head>
 <body class="setup-page">
 <main class="wizard">
-    <header class="wiz-head">
-        <h1>Monster images</h1>
-        <a href="./" class="muted">← Back to encounters</a>
-    </header>
+    <?php monster_tabs('images'); ?>
 
     <?php if (!$allowed): ?>
         <section class="step"><p>Images can only be managed on the computer running Encounter Manager.</p></section>

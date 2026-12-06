@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/lib/library.php';
 require __DIR__ . '/lib/version.php';
+require __DIR__ . '/lib/monster_tabs.php';
 
 $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
 $connected = lib_configured();
@@ -11,7 +12,7 @@ $connected = lib_configured();
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Custom monsters · Encounter Manager</title>
+    <title>Create monsters · Encounter Manager</title>
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -20,13 +21,11 @@ $connected = lib_configured();
     <link rel="stylesheet" href="assets/setup.css?v=<?= $v('setup.css') ?>">
     <link rel="stylesheet" href="assets/statblock.css?v=<?= $v('statblock.css') ?>">
     <link rel="stylesheet" href="assets/custom.css?v=<?= $v('custom.css') ?>">
+    <link rel="stylesheet" href="assets/monsters.css?v=<?= $v('monsters.css') ?>">
 </head>
 <body class="setup-page cm-page">
 <main class="wizard">
-    <header class="wiz-head">
-        <h1>Custom monsters</h1>
-        <a href="./" class="muted">← Back to encounters</a>
-    </header>
+    <?php monster_tabs('create'); ?>
 
     <?php if (!$connected): ?>
         <section class="step">

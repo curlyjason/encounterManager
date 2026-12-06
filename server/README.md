@@ -29,9 +29,23 @@ PHP 8.1+ with pdo_sqlite (and zlib for compressed responses). Any cheap PHP host
 
 The library also holds the group's monster art (512 px WebP files in `<data_dir>/images/`). People add art from
 any stat block in their app; an admin's goes in at once, everyone else's waits on the **Monster images** page,
-where admins approve or turn it down. Approved art reaches everyone on their next sync. "Personal use only" art
+where admins approve or turn it down (now **Monsters → Images**). Approved art reaches everyone on their next sync. "Personal use only" art
 never leaves the computer it was added on. To start the collection from the app's GitHub art, an admin opens
 **Monster images** and clicks **Copy them to the library** (until then, copies keep showing the GitHub art).
+
+## Where monsters live (environments)
+
+The library keeps each monster's environments (Arctic, Coastal, Desert, Forest, Grassland, Hill, Jungle, Mountain,
+Swamp, Underdark, Underwater, Urban, Ruins & dungeons, Planar, Any) in its own tables (`monster_envs`, with every
+earlier version in `env_history`), so importing a new Artisanal Database never touches them. People filter by them
+on **Monsters → Browse** and anyone can change them there; copies pick up changes on their next sync.
+
+The first time anyone asks, the library fills in what it can for free: the 2014 SRD's own tags
+(`seed/srd-environments.json`), then the same tags for monsters of the same name in other books (about 1,160 in
+all). If the library has an Anthropic key (below), an admin sees **Fill them in with Claude** on that page for
+the rest: 25 monsters per request, with `claude-sonnet-5-5` (set `'env_model'` in the `'ai'` block to change it),
+about $2–4 for ~2,000 monsters. Each batch is logged in `ai_usage` as kind `env` and doesn't count toward anyone's
+daily reads.
 
 ## Reading stat blocks with Claude (optional)
 

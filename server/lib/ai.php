@@ -50,7 +50,7 @@ function ai_unavailable(): ?string
 function ai_used_today(int $userId): int
 {
     ai_tables();
-    $st = ldb()->prepare("SELECT COUNT(*) FROM ai_usage WHERE user_id = ? AND kind <> 'image' AND at >= datetime('now', 'start of day')");
+    $st = ldb()->prepare("SELECT COUNT(*) FROM ai_usage WHERE user_id = ? AND kind NOT IN ('image', 'env') AND at >= datetime('now', 'start of day')");
     $st->execute([$userId]);
     return (int) $st->fetchColumn();
 }
@@ -203,6 +203,18 @@ const AI_SYSTEM = AI_COPY . AI_FIELDS;
 const AI_SYSTEM_CREATE = AI_CREATE . AI_FIELDS;
 const AI_MAX_DESCRIBE = 4000;        // characters
 
+/** A client for the Claude API with the library's key. */
+function ai_client(): \Anthropic\Client
+{
+    require_once __DIR__ . '/../vendor/autoload.php';
+    $cfg = ai_config();
+    return new \Anthropic\Client(
+        apiKey: (string) $cfg['anthropic_key'],
+        baseUrl: $cfg['base_url'] ?: null,
+        requestOptions: ['timeout' => 240.0, 'maxRetries' => 2],
+    );
+}
+
 // ---- Reading ----------------------------------------------------------------------------------
 
 /**
@@ -288,12 +300,7 @@ function ai_extract(array $in, array $user): array
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     $tokensIn = $tokensOut = 0;
     try {
-        require_once __DIR__ . '/../vendor/autoload.php';
-        $client = new \Anthropic\Client(
-            apiKey: (string) $cfg['anthropic_key'],
-            baseUrl: $cfg['base_url'] ?: null,
-            requestOptions: ['timeout' => 240.0, 'maxRetries' => 2],
-        );
+        $client = ai_client();
         $messages = [['role' => 'user', 'content' => $content]];
         // A server tool (web_fetch) can pause a long turn; send it back to carry on.
         for ($round = 0; ; $round++) {
