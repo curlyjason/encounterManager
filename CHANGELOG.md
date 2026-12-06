@@ -4,6 +4,16 @@ Each release lists what changed. Newest first.
 
 <!-- new releases go below this line -->
 
+## 2.7.1 — 2026-12-06
+
+### Tooltips
+
+- Tooltips now show up quickly in a styled bubble across the app, instead of the browser's slow grey box. They also show when you move to a button with the keyboard (Tab), and Escape hides them.
+- **Monsters → Browse:** every filter, column heading and button says what it does. Hover over an environment to see what it covers (for example, Grassland: plains, prairies, farmland and steppes). In the sidebar, the environment buttons also say whether a click adds or removes it.
+- **Encounters:** the **Duplicate** and **Delete** buttons say what they do. Duplicate copies the combatants at full hit points with no initiative rolled. Delete removes the encounter and all its combatants, and asks first.
+
+No library server update is needed.
+
 ## 2.7.0 — 2026-12-06
 
 ### New: the Monsters page
