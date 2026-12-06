@@ -189,5 +189,6 @@ $connected = lib_configured();
 <script src="assets/statblock.js?v=<?= $v('statblock.js') ?>"></script>
 <script src="assets/custom.js?v=<?= $v('custom.js') ?>"></script>
 <?php endif; ?>
+<script src="assets/tooltip.js?v=<?= filemtime(__DIR__ . '/assets/tooltip.js') ?>"></script>
 </body>
 </html>

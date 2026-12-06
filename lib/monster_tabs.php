@@ -14,7 +14,7 @@ function monster_tabs(string $on): void
         'create' => ['custom.php', 'Create', 'Make your own monsters, or have Claude read or design one'],
         'images' => ['images.php', 'Images', 'Add, share and import monster art'],
     ];
-    echo '<header class="wiz-head mon-head"><h1>' . MONSTER_ICON . 'Monsters</h1><a href="./" class="muted">← Back to encounters</a></header>';
+    echo '<header class="wiz-head mon-head"><h1>' . MONSTER_ICON . 'Monsters</h1><a href="./" class="muted" title="Back to your encounter list">← Back to encounters</a></header>';
     echo '<nav class="mon-tabs" aria-label="Monster pages">';
     foreach ($tabs as $id => [$href, $label, $title]) {
         $cur = $id === $on ? ' class="on" aria-current="page"' : '';

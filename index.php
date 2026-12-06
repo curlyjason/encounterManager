@@ -106,8 +106,8 @@ require __DIR__ . '/lib/monster_tabs.php'; // MONSTER_ICON
                 <button data-roll="monsters">Non-PCs</button>
                 <button data-roll="all">Everyone</button>
                 <span class="spacer"></span>
-                <button id="btn-duplicate">Duplicate</button>
-                <button id="btn-delete" class="danger">Delete</button>
+                <button id="btn-duplicate" title="Make a copy of this encounter with the same combatants, at full hit points and with no initiative rolled">Duplicate</button>
+                <button id="btn-delete" class="danger" title="Delete this encounter and all its combatants (asks first; can’t be undone)">Delete</button>
             </div>
 
             <form id="add-combatant" class="add-form">
@@ -173,5 +173,6 @@ require __DIR__ . '/lib/monster_tabs.php'; // MONSTER_ICON
 <script src="assets/vendor/showdown.min.js"></script>
 <script src="assets/statblock.js?v=<?= filemtime(__DIR__ . '/assets/statblock.js') ?>"></script>
 <script src="assets/app.js?v=<?= filemtime(__DIR__ . '/assets/app.js') ?>"></script>
+<script src="assets/tooltip.js?v=<?= filemtime(__DIR__ . '/assets/tooltip.js') ?>"></script>
 </body>
 </html>

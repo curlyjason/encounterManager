@@ -7,6 +7,15 @@
     const collate = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true }).compare;
     const CRS = [0, 0.125, 0.25, 0.5, ...Array.from({ length: 30 }, (_, i) => i + 1)];
     const crText = (cr) => cr == null ? '—' : ({ 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' }[cr] || String(cr));
+    // What each environment covers, for tooltips (the server's short hints are the fallback).
+    const ENV_TIPS = {
+        arctic: 'Ice, snow and frozen seas', coastal: 'Shores, cliffs, islands and reefs', desert: 'Sand, badlands and dry wastes',
+        forest: 'Woods and forests', grassland: 'Plains, prairies, farmland and steppes', hill: 'Hills, moors and downs',
+        jungle: 'Rainforests and tropical jungle', mountain: 'Mountains, peaks and high passes', swamp: 'Marshes, bogs and wetlands',
+        underdark: 'Caves and the deep world underground', underwater: 'Under the sea, lakes and rivers', urban: 'Towns, cities and sewers',
+        ruins: 'Ruins, dungeons, tombs and temples', planar: 'Other planes of existence',
+        any: 'Found almost anywhere: shows up under every environment',
+    };
     const SOURCE_SAYS = { srd: 'from the SRD', name: 'copied from the SRD monster of the same name', claude: 'suggested by Claude' };
 
     async function api(action, data = {}) {
@@ -18,7 +27,7 @@
         return json;
     }
 
-    const st = { all: [], sorted: [], shown: [], rendered: 0, sort: 'n', dir: 1, envs: [], envLabel: {}, library: false, admin: false,
+    const st = { all: [], sorted: [], shown: [], rendered: 0, sort: 'n', dir: 1, envs: [], envLabel: {}, envHint: {}, library: false, admin: false,
         pick: null, pickEnvs: null, draft: null };
 
     // ---- Filters ----------------------------------------------------------------------------
@@ -90,14 +99,14 @@
     }
 
     function chips(ids) {
-        return ids.map((id) => `<span class="mon-chip">${esc(st.envLabel[id] || id)}</span>`).join('');
+        return ids.map((id) => `<span class="mon-chip" title="${esc(st.envHint[id] || '')}">${esc(st.envLabel[id] || id)}</span>`).join('');
     }
 
     /** A monster's row, built once and reused (cleared when its environments change). */
     function rowHtml(m, i) {
         if (!m._html) {
             const showEnv = st.library && st.envs.length;
-            m._html = `<td>${esc(m.n)}${m.l ? ' <span class="mon-tag" title="Legendary">L</span>' : ''}${m.a ? ' <span class="mon-art" title="Has art">🖼</span>' : ''}</td>`
+            m._html = `<td>${esc(m.n)}${m.l ? ' <span class="mon-tag" title="Legendary: has legendary actions">L</span>' : ''}${m.a ? ' <span class="mon-art" title="Has a picture">🖼</span>' : ''}</td>`
                 + `<td>${crText(m.cr)}</td><td>${esc(m.t)}</td>`
                 + (showEnv ? `<td class="mon-env-col">${chips(m.e)}</td>` : '')
                 + `<td class="muted small">${esc(m.s)}</td></tr>`;
@@ -167,7 +176,7 @@
         if (box.hidden) return;
         const on = st.draft ?? m.e;
         $('#mon-envchips').innerHTML = st.envs.map((e) => `<button class="mon-chip-btn ${on.includes(e.id) ? 'on' : ''}" data-env="${e.id}"
-            aria-pressed="${on.includes(e.id)}" title="${esc(e.hint)}">${esc(e.label)}</button>`).join('');
+            aria-pressed="${on.includes(e.id)}" title="${esc(st.envHint[e.id] ? st.envHint[e.id] + '. ' : '')}Click to ${on.includes(e.id) ? 'remove' : 'add'}">${esc(e.label)}</button>`).join('');
         $('#mon-envsave').hidden = !st.draft;
         if (!st.pickEnvs || st.pickEnvs.key !== m.k) {
             $('#mon-envwho').textContent = m.e.length ? (SOURCE_SAYS[m.es] ? `(${SOURCE_SAYS[m.es]})` : '') : '(none yet: pick the ones that fit)';
@@ -186,7 +195,7 @@
             $('#mon-envhist').hidden = !r.history.length;
             $('#mon-envhist-list').innerHTML = r.history.map((h, i) => `<li>${h.envs.length ? chips(h.envs) : '<span class="muted">none</span>'}
                 <span class="muted small">${h.source === 'person' ? esc(h.by || 'someone') : esc(SOURCE_SAYS[h.source] || h.source)}, ${esc((h.at || '').slice(0, 10))}</span>
-                <button class="linkish small" data-restore="${i}">Put back</button></li>`).join('');
+                <button class="linkish small" data-restore="${i}" title="Save this set again, for everyone in the library">Put back</button></li>`).join('');
         } catch (_) { /* the chips still work */ }
     }
 
@@ -308,6 +317,7 @@
             st.admin = r.admin;
             st.envs = r.envs;
             st.envLabel = Object.fromEntries(r.envs.map((e) => [e.id, e.label]));
+            st.envHint = Object.fromEntries(r.envs.map((e) => [e.id, ENV_TIPS[e.id] || e.hint || '']));
             if (!again) {
                 fillSelects();
                 loadFilters();

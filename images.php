@@ -324,5 +324,6 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
 })();
 </script>
 <?php endif; ?>
+<script src="assets/tooltip.js?v=<?= filemtime(__DIR__ . '/assets/tooltip.js') ?>"></script>
 </body>
 </html>

@@ -228,5 +228,6 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
 <?php if ($allowed): ?>
 <script src="assets/setup.js?v=<?= $v('setup.js') ?>"></script>
 <?php endif; ?>
+<script src="assets/tooltip.js?v=<?= filemtime(__DIR__ . '/assets/tooltip.js') ?>"></script>
 </body>
 </html>

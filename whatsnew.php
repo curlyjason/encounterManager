@@ -87,5 +87,6 @@ $v = fn(string $f) => filemtime(__DIR__ . '/assets/' . $f);
     check(false);
 })();
 </script>
+<script src="assets/tooltip.js?v=<?= filemtime(__DIR__ . '/assets/tooltip.js') ?>"></script>
 </body>
 </html>
