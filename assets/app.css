@@ -196,6 +196,19 @@ button.kill:hover:not(:disabled) { border-color: var(--danger); background: var(
 
 .waiting-opt { color: var(--ink) !important; }
 .add-form .cr-input { width: 56px; }
+.add-form .hp-group { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.add-form input[name=hp_max] { width: 76px; }
+.add-form .hp-mode { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.add-form .hp-mode[hidden] { display: none; }
+.add-form .hp-mode button {
+    display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 0;
+    background: var(--panel); color: var(--muted); cursor: pointer;
+}
+.add-form .hp-mode button + button { border-left: 1px solid var(--line); }
+.add-form .hp-mode button:hover { color: var(--ink); }
+.add-form .hp-mode button.on { background: var(--accent); color: #fff; }
+.add-form .hp-mode svg { width: 17px; height: 17px; }
+.add-form input[name=hp_max]:disabled { background: var(--bg); }
 
 /* Level / CR next to the kind badge */
 .mini { font-size: 11px; color: var(--muted); margin-left: 4px; white-space: nowrap; }

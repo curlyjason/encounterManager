@@ -468,6 +468,52 @@
         }
     });
 
+    // ---- Hit dice: Average, Max or Roll ---------------------------------------------------------
+    const diceOf = (s) => { const m = /^(\d+)d(\d+)([+-]\d+)?$/.exec(s || ''); return m ? [+m[1], +m[2], +(m[3] || 0)] : null; };
+    const diceAvg = ([n, d, k]) => Math.max(1, Math.floor(n * (d + 1) / 2) + k);
+    const diceMax = ([n, d, k]) => Math.max(1, n * d + k);
+    let hpAvg = null; // the stat block's own average, which Average puts back
+    function setDice(dice, avg) {
+        const f = $('#add-combatant');
+        const d = diceOf(dice);
+        f.hp_dice.value = d ? dice : '';
+        f.querySelector('.hp-mode').hidden = !d;
+        hpAvg = d ? (Number(avg) || diceAvg(d)) : null;
+        if (d) {
+            const tips = { avg: `Average HP: ${hpAvg}`, max: `Max HP: ${diceMax(d)}`, roll: `Roll ${dice} for each one` };
+            f.querySelectorAll('.hp-mode button').forEach((b) => {
+                b.title = tips[b.dataset.mode];
+                b.setAttribute('aria-label', tips[b.dataset.mode]);
+            });
+            let mode = 'avg';
+            try { mode = localStorage.getItem('em.hpMode') || 'avg'; } catch (_) {}
+            f.hp_mode.value = ['avg', 'max', 'roll'].includes(mode) ? mode : 'avg';
+        }
+        applyHpMode();
+    }
+    function applyHpMode() {
+        const f = $('#add-combatant');
+        const d = diceOf(f.hp_dice.value);
+        const mode = d && f.kind.value !== 'pc' ? f.hp_mode.value : 'avg';
+        f.querySelectorAll('.hp-mode button').forEach((b) => {
+            b.classList.toggle('on', b.dataset.mode === f.hp_mode.value);
+            b.setAttribute('aria-checked', String(b.dataset.mode === f.hp_mode.value));
+        });
+        f.hp_max.disabled = mode === 'roll';
+        f.hp_max.placeholder = mode === 'roll' ? f.hp_dice.value : '';
+        f.hp_max.title = mode === 'roll' ? `Each one rolls its own ${f.hp_dice.value}` : '';
+        if (mode === 'roll') f.hp_max.value = '';
+        else if (d) f.hp_max.value = mode === 'max' ? diceMax(d) : hpAvg;
+        else if (f.hp_max.value === '') f.hp_max.value = 10;
+    }
+    $('#add-combatant .hp-mode').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-mode]');
+        if (!b) return;
+        $('#add-combatant').hp_mode.value = b.dataset.mode;
+        try { localStorage.setItem('em.hpMode', b.dataset.mode); } catch (_) {}
+        applyHpMode();
+    });
+
     $('#add-combatant').addEventListener('submit', async (e) => {
         e.preventDefault();
         const f = e.target;
@@ -478,6 +524,7 @@
         f.ref.value = '';
         f.cr.value = '';
         f.level.value = '';
+        setDice(null);
         f.initiative.value = '';
         f.count.value = 1;
         f.name.focus();
@@ -680,7 +727,7 @@
             results.innerHTML = monsters.map((m, i) => `
                 <li data-i="${i}">
                     <span class="m-name">${esc(m.name)}${m.legendary ? ' <span class="kind kind-monster">LEG</span>' : ''}</span>
-                    <span class="m-meta">CR ${esc(m.cr)} · AC ${m.ac ?? '–'} · HP ${m.hp_max} · Init ${m.init_mod >= 0 ? '+' : ''}${m.init_mod}</span>
+                    <span class="m-meta">CR ${esc(m.cr)} · AC ${m.ac ?? '–'} · HP ${m.hp_max}${m.hp_dice ? ` (${esc(m.hp_dice)})` : ''} · Init ${m.init_mod >= 0 ? '+' : ''}${m.init_mod}</span>
                     <span class="m-src">${esc(m.type)} · ${esc(m.source)}${m.ref ? ` · <button class="m-sb linkish" data-i="${i}" title="Show the stat block">stat block</button>` : ''}</span>
                 </li>`).join('') || '<li class="muted">No matches</li>';
             if (more) {
@@ -716,6 +763,7 @@
         f.init_mod.value = m.init_mod;
         f.ac.value = m.ac ?? '';
         f.hp_max.value = m.hp_max;
+        setDice(m.hp_dice, m.hp_max);
         f.notes.value = `CR ${m.cr} · ${m.type} · ${m.source}`;
         f.ref.value = m.ref || '';
         f.cr.value = m.cr === '?' ? '' : m.cr;
@@ -737,11 +785,17 @@
         const pc = f.kind.value === 'pc';
         f.querySelector('.for-pc').hidden = !pc;
         f.querySelector('.for-monster').hidden = pc;
+        f.querySelector('.hp-mode').hidden = pc || !f.hp_dice.value;
+        applyHpMode();
     }
     $('#add-combatant').kind.addEventListener('change', syncAddKind);
 
     // Typing a name by hand clears any monster notes left in the form.
-    $('#add-combatant').name.addEventListener('input', (e) => { e.target.form.notes.value = ''; e.target.form.ref.value = ''; });
+    $('#add-combatant').name.addEventListener('input', (e) => {
+        e.target.form.notes.value = '';
+        e.target.form.ref.value = '';
+        if (e.target.form.hp_dice.value) setDice(null);
+    });
 
     // ---- Hide / show the encounter list (remembered in this browser) ----------
     function setSideHidden(hide) {

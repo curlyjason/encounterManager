@@ -120,7 +120,17 @@ require __DIR__ . '/lib/monster_tabs.php'; // MONSTER_ICON
                 <label>Init mod <input name="init_mod" type="number" value="0"></label>
                 <label>Init <input name="initiative" type="number" placeholder="roll"></label>
                 <label>AC <input name="ac" type="number"></label>
-                <label>HP <input name="hp_max" type="number" min="0" value="10"></label>
+                <span class="hp-group"><label>HP <input name="hp_max" type="number" min="0" value="10"></label>
+                <span class="hp-mode" role="radiogroup" aria-label="How to set HP" hidden>
+                    <!-- Average: a balance -->
+                    <button type="button" data-mode="avg" role="radio" aria-checked="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7 20h10M5 8h14"/><path d="M5 8l-3 6a3 3 0 0 0 6 0zM19 8l-3 6a3 3 0 0 0 6 0z"/></svg></button>
+                    <!-- Max: up to the top -->
+                    <button type="button" data-mode="max" role="radio" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M12 20V8M7 13l5-5 5 5"/></svg></button>
+                    <!-- Roll: a die -->
+                    <button type="button" data-mode="roll" role="radio" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg></button>
+                </span></span>
+                <input name="hp_mode" type="hidden" value="avg">
+                <input name="hp_dice" type="hidden">
                 <label class="for-monster">CR <input name="cr" class="cr-input" placeholder="1/2"></label>
                 <label class="for-pc" hidden>Level <input name="level" type="number" min="1" max="20"></label>
                 <label>× <input name="count" type="number" min="1" max="30" value="1"></label>

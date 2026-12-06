@@ -6,6 +6,7 @@ require __DIR__ . '/lib/notion.php';
 require __DIR__ . '/lib/adb.php';
 require __DIR__ . '/lib/statblock.php';
 require __DIR__ . '/lib/spells.php';
+require __DIR__ . '/lib/hp.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -399,7 +400,13 @@ try {
                 break;
             }
             $q = mb_strlen($q) < 2 ? '' : $q;
-            echo json_encode(adb_configured() ? adb_search_monsters($q, $crMin, $crMax) : search_monsters($q, $crMin, $crMax));
+            $res = adb_configured() ? adb_search_monsters($q, $crMin, $crMax) : search_monsters($q, $crMin, $crMax);
+            // The hit dice from each stat block, so the Add form can offer Average, Max or Roll.
+            foreach ($res['monsters'] as &$m) {
+                $m['hp_dice'] = !empty($m['ref']) && str_starts_with($m['ref'], 'adb:') ? hp_dice_from_markdown(adb_markdown($m['ref'])) : null;
+            }
+            unset($m);
+            echo json_encode($res);
             break;
 
         case 'statblock':
@@ -517,6 +524,12 @@ try {
             $mod = int_or_null($in['init_mod'] ?? 0) ?? 0;
             $ac = int_or_null($in['ac'] ?? null);
             $hpMax = max(0, int_or_null($in['hp_max'] ?? 0) ?? 0);
+            // Hit dice: Max works it out; Roll gives each one its own roll. Average (or no dice) uses the HP as given.
+            $dice = $kind === 'pc' ? null : hp_dice_parse((string) ($in['hp_dice'] ?? ''));
+            $hpMode = $dice ? (string) ($in['hp_mode'] ?? 'avg') : 'avg';
+            if ($hpMode === 'max') {
+                $hpMax = hp_dice_max($dice);
+            }
             $init = int_or_null($in['initiative'] ?? null);
             $count = max(1, min(30, (int) ($in['count'] ?? 1)));
             $notes = (string) ($in['notes'] ?? '');
@@ -549,7 +562,8 @@ try {
             $pdo->beginTransaction();
             for ($i = 1; $i <= $count; $i++) {
                 $n = $numbered ? $name . ' ' . ($start + $i) : $name;
-                $st->execute([$encId, $n, $kind, $mod, $init, $ac, $hpMax, $hpMax, $notes, $inCombat, $cr, $level, $ref]);
+                $hp = $hpMode === 'roll' ? hp_dice_roll($dice) : $hpMax;
+                $st->execute([$encId, $n, $kind, $mod, $init, $ac, $hp, $hp, $notes, $inCombat, $cr, $level, $ref]);
             }
             $pdo->commit();
             echo json_encode(encounter_payload($encId));
