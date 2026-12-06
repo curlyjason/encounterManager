@@ -4,6 +4,26 @@ Each release lists what changed. Newest first.
 
 <!-- new releases go below this line -->
 
+## 2.7.0 — 2026-12-06
+
+### New: the Monsters page
+
+The **Monsters** button (above Setup in the encounter list) opens one page for everything about monsters, with three tabs:
+
+- **Browse:** every monster in your library, with filters for name, CR range, type, environment, source, legendary, has art and custom. Click a column heading to sort. Click a monster to see its stat block beside the list; ↑ and ↓ step through them. The list loads more as you scroll, and the page remembers your filters.
+- **Create:** your custom monsters, Read with Claude and Create with Claude (what used to be the Custom monsters page).
+- **Images:** monster art (what used to be the Monster images page).
+
+### New: find monsters by where they live
+
+Monsters now have environments: Arctic (ice and snow), Coastal, Desert, Forest, Grassland (plains), Hill, Jungle, Mountain, Swamp, Underdark (caves), Underwater (sea, lakes, rivers), Urban, Ruins & dungeons, Planar, and Any.
+
+- Pick one in the **Browse** filters to see what lives there. Monsters marked **Any** show up wherever you look.
+- To fix a monster's environments, open it and click them under **Where it lives** at the top of its stat block, then **Save**. Everyone in the library gets the change on their next sync. **Earlier versions** lets you put back an older set.
+- Where they come from: the 2014 SRD's own tags, the same tags for same-named monsters in other books, and (if your library's admin has run it) Claude's suggestions for the rest. Each monster says which.
+
+Library admins: update the server (`git pull` in its folder). The free tags appear the first time someone opens Monsters. To fill in the rest, click **Fill them in with Claude** on the Browse tab (about $2–4 on the library's Anthropic account, once). Environments need a library; without one, Browse still lists every monster.
+
 ## 2.6.0 — 2026-12-06
 
 ### New: create a monster with Claude
