@@ -4,6 +4,19 @@ Each release lists what changed. Newest first.
 
 <!-- new releases go below this line -->
 
+## 2.6.0 — 2026-12-06
+
+### New: create a monster with Claude
+
+If your library offers **Read with Claude**, the Custom monsters page now also has **Create with Claude…**. Describe the monster you want and Claude designs a new one for you.
+
+- Say what it is, how it fights and anything it must have, for example "a swamp hag who rides a giant snapping turtle and curses travelers with rot". Pick a challenge rating, or let Claude choose one.
+- Claude designs an original 2024-style stat block balanced for that CR, and it opens in the editor. Check the numbers, change anything you like, then save. Claude's notes on how it balanced the monster show above the editor.
+- Monsters Claude designs start out shared with **Everyone in the library**, since they're your own. Switch to **Only me** to keep one to yourself.
+- Each one counts as one of your daily reads with Claude.
+
+Library admins: update the server (`git pull` in its folder) to turn this on. Until you do, the button stays hidden and Read with Claude works as before.
+
 ## 2.5.0 — 2026-12-05
 
 ### New: monster art shared through your library
