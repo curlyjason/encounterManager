@@ -321,6 +321,8 @@ button.linkish { border: none; background: none; padding: 0; color: var(--muted)
 .setup-link:hover { border-color: var(--accent); color: var(--accent); }
 .sidebar .enc-list { margin-bottom: 16px; }
 .setup-link span { font-size: 20px; line-height: 1; }
+.monsters-link { font-size: 17px; padding: 12px; color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.monsters-link:hover { background: var(--accent); color: #fff; }
 
 /* Hiding the encounter list */
 .side-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
