@@ -19,6 +19,11 @@ declare(strict_types=1);
  *   POST /api/images/upload               {key, name, license, credit, source, added?, data (base64 WebP)} (admins': approved at once)
  *   GET  /api/images/sync?since=N         approved images changed after rev N, and your own that are waiting or turned down
  *   GET  /api/images/file?id=N            the WebP file
+ *   GET  /api/environments/sync?since=N   where monsters live: changes after rev N, and the list of environments
+ *   POST /api/environments/set            {key, envs: [ids]}  anyone may change them; earlier versions are kept
+ *   GET  /api/environments/history?key=K  earlier versions of one monster's environments
+ *   GET  /api/environments/status         how many shared monsters have none yet
+ *   POST /api/environments/ai             {n?}  Claude fills in the next n untagged monsters             (admin)
  *   GET  /api/images/queue                images waiting for approval                                   (admin)
  *   POST /api/images/review               {id, approve: bool, note?}                                    (admin)
  *   POST /api/images/remove               {key}  take a monster's image out of the collection          (admin)
@@ -39,6 +44,7 @@ require __DIR__ . '/../lib/custom.php';
 require __DIR__ . '/../lib/ai.php';
 require __DIR__ . '/../lib/ai_image.php';
 require __DIR__ . '/../lib/images.php';
+require __DIR__ . '/../lib/environments.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -214,6 +220,29 @@ try {
 
     if ($method === 'GET' && $path === '/api/images/sync') {
         reply(img_sync(max(0, (int) ($_GET['since'] ?? 0)), $user));
+    }
+
+    if ($method === 'GET' && $path === '/api/environments/sync') {
+        reply(env_sync(max(0, (int) ($_GET['since'] ?? 0))));
+    }
+
+    if ($method === 'POST' && $path === '/api/environments/set') {
+        $b = body();
+        reply(['env' => env_set((string) ($b['key'] ?? ''), (array) ($b['envs'] ?? []), $user)]);
+    }
+
+    if ($method === 'GET' && $path === '/api/environments/history') {
+        reply(['history' => env_history((string) ($_GET['key'] ?? ''))]);
+    }
+
+    if ($method === 'GET' && $path === '/api/environments/status') {
+        reply(['untagged' => env_untagged_count(), 'ai' => ai_unavailable() === null]);
+    }
+
+    if ($method === 'POST' && $path === '/api/environments/ai') {
+        require_admin($user);
+        @set_time_limit(300);
+        reply(env_ai_batch($user, (int) (body()['n'] ?? 25)));
     }
 
     if ($method === 'GET' && $path === '/api/images/file') {

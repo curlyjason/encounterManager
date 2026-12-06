@@ -33,8 +33,7 @@ require __DIR__ . '/lib/version.php';
         <ul id="encounter-list" class="enc-list"></ul>
         <div class="side-foot">
             <a href="setup.php" class="setup-link" title="Notion connection, campaigns and columns"><span aria-hidden="true">⚙</span> Setup</a>
-            <a href="custom.php" class="images-link" title="Make your own monsters and share them through the library">Custom monsters</a>
-            <a href="images.php" class="images-link" title="Add, share and import monster art">Monster images</a>
+            <a href="monsters.php" class="images-link" title="Browse every monster, make your own, and manage monster art">Monsters</a>
             <a href="whatsnew.php" class="version-link" title="Release notes and updates">v<?= htmlspecialchars(app_version()) ?> · What's new</a>
         </div>
     </aside>

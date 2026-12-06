@@ -89,6 +89,17 @@ function lib_db(): PDO
             rev     INTEGER NOT NULL
         );
     SQL);
+    // Where monsters live (added in 2.7.0): one row per monster key, ids from the library's list.
+    $pdo->exec(<<<SQL
+        CREATE TABLE IF NOT EXISTS envs (
+            key    TEXT PRIMARY KEY,
+            envs   TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT '',
+            by     TEXT NULL,
+            at     TEXT NULL,
+            rev    INTEGER NOT NULL
+        );
+    SQL);
     return $pdo;
 }
 
@@ -197,7 +208,7 @@ function lib_sync(?array $cfg = null): array
         $who = rtrim($cfg['url'], '/') . '|' . substr(hash('sha256', $cfg['key']), 0, 16);
         $full = lib_meta('source') !== $who;
         if ($full) {
-            $pdo->exec('DELETE FROM monsters; DELETE FROM spells; DELETE FROM images; DELETE FROM meta');
+            $pdo->exec('DELETE FROM monsters; DELETE FROM spells; DELETE FROM images; DELETE FROM envs; DELETE FROM meta');
             lib_set_meta('source', $who);
         }
         $since = (int) lib_meta('rev', '0');
@@ -228,6 +239,11 @@ function lib_sync(?array $cfg = null): array
             $n['images'] = lib_sync_images($cfg);
         } catch (LibraryError) {
             $n['images'] = 0; // monsters and spells are in; images catch up next time
+        }
+        try {
+            $n['envs'] = lib_sync_envs($cfg);
+        } catch (LibraryError) {
+            $n['envs'] = 0;
         }
         lib_set_meta('synced_at', (string) time());
         return $n + ['rev' => $since, 'full' => $full];
@@ -277,6 +293,44 @@ function lib_sync_images(?array $cfg = null): int
     lib_set_meta('img_mine', json_encode($page['mine'] ?? []));
     $pdo->commit();
     return count($page['images'] ?? []);
+}
+
+/**
+ * Bring where monsters live up to date (its own rev cursor). Also keeps the library's list of environments in
+ * meta 'env_list'. A library from before environments counts as none.
+ */
+function lib_sync_envs(?array $cfg = null): int
+{
+    $cfg ??= lib_config() ?? throw new LibraryError('No library is set up');
+    $pdo = lib_db();
+    $n = 0;
+    do {
+        try {
+            $page = lib_request('/api/environments/sync?since=' . (int) lib_meta('env_rev', '0'), $cfg, 60);
+        } catch (LibraryError $e) {
+            if ($e->getMessage() === 'Not found') {
+                return 0;
+            }
+            throw $e;
+        }
+        $put = $pdo->prepare('INSERT OR REPLACE INTO envs (key, envs, source, by, at, rev) VALUES (?, ?, ?, ?, ?, ?)');
+        $pdo->beginTransaction();
+        foreach ($page['envs'] ?? [] as $r) {
+            $put->execute([$r['key'], implode(',', $r['envs'] ?? []), $r['source'] ?? '', $r['by'] ?? null, $r['at'] ?? null, (int) $r['rev']]);
+            $n++;
+        }
+        lib_set_meta('env_rev', (string) (int) $page['next']);
+        lib_set_meta('env_list', json_encode($page['list'] ?? []));
+        $pdo->commit();
+    } while (!empty($page['more']));
+    return $n;
+}
+
+/** Save a change locally right after the library accepted it, so the page shows it without a full sync. */
+function lib_put_env(array $r): void
+{
+    lib_db()->prepare('INSERT OR REPLACE INTO envs (key, envs, source, by, at, rev) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([$r['key'], implode(',', $r['envs'] ?? []), $r['source'] ?? '', $r['by'] ?? null, $r['at'] ?? null, (int) $r['rev']]);
 }
 
 /** The library's images, key => row. */
