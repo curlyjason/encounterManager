@@ -527,7 +527,7 @@
         }
         const s = ai.status;
         // Members only see the button once it works; admins also see it when it still needs setting up.
-        $('#btn-ai').hidden = !(s && (s.enabled || st.me?.role === 'admin'));
+        $('#btn-ai').hidden = $('#btn-ai-create').hidden = !(s && (s.enabled || st.me?.role === 'admin'));
         aiLeft();
     }
     function aiLeft() {
@@ -539,13 +539,25 @@
         ai.kind = k;
         $$('#cm-ai-tabs button').forEach((b) => { b.classList.toggle('on', b.dataset.ai === k); b.setAttribute('aria-selected', b.dataset.ai === k); });
         $$('.cm-ai-pane').forEach((p) => { p.hidden = p.dataset.pane !== k; });
+        const make = k === 'describe';
+        $('.cm-ai-hint').hidden = make;
+        $('#cm-ai-title').textContent = make ? 'Create a monster with Claude' : 'Read a stat block with Claude';
+        $('#cm-ai-intro').textContent = make ? 'Describe the monster you want. Claude designs it and fills in the form for you to check, edit and save.'
+            : 'Give Claude a web page, a PDF, a screenshot or the stat block’s text. It fills in the form for you to check and save.';
+        $('#btn-ai-go').textContent = make ? 'Create it' : 'Read it';
+        $('#cm-ai-busy').textContent = make ? 'Claude is designing it… this can take a minute or two.' : 'Claude is reading… this can take a minute.';
     }
+    $('#cm-ai-cr').insertAdjacentHTML('beforeend', CRS.map((c) => `<option>${c}</option>`).join(''));
     $('#cm-ai-tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-ai]'); if (b) aiTab(b.dataset.ai); });
-    $('#btn-ai').addEventListener('click', () => {
+    $('#btn-ai').addEventListener('click', () => openAi(ai.kind === 'describe' ? 'file' : ai.kind));
+    $('#btn-ai-create').addEventListener('click', () => openAi('describe'));
+    function openAi(kind) {
+        aiTab(kind);
         $('#cm-ai').hidden = false;
         if (!ai.status?.enabled) show($('#cm-ai-result'), esc(ai.status?.why || 'The library didn’t answer.'), false);
         $('#cm-ai').scrollIntoView({ behavior: 'smooth' });
-    });
+        if (kind === 'describe') $('#cm-ai-describe').focus({ preventScroll: true });
+    }
     $('#btn-ai-close').addEventListener('click', () => { $('#cm-ai').hidden = true; });
 
     function aiPick(file) {
@@ -616,13 +628,16 @@
         return f;
     }
 
-    let aiFound = [];
+    let aiFound = [], aiMade = false;
     function aiOpen(i) {
         if (!$('#cm-editor').hidden && !closeEditor()) return;
         const f = aiFound[i];
-        openEditor({ form: f, private: true, title: `New monster: ${f.name || 'from Claude'}` });
+        // A copied stat block may be someone else's, so it starts private; a new design is the person's own.
+        openEditor({ form: f, private: !aiMade, title: `New monster: ${f.name || 'from Claude'}` });
         st.dirty = true;
-        show($('#cm-editor-result'), 'Claude filled this in. Check it against the source before you save. It’s set to <em>Only me</em>: share it only if it’s yours or openly licensed.', true);
+        show($('#cm-editor-result'), aiMade
+            ? 'Claude designed this. Check the numbers and change anything you like before you save. It’s set to <em>Everyone in the library</em>; switch to <em>Only me</em> to keep it to yourself.'
+            : 'Claude filled this in. Check it against the source before you save. It’s set to <em>Only me</em>: share it only if it’s yours or openly licensed.', true);
     }
     $('#cm-ai-rows').addEventListener('click', (e) => {
         const b = e.target.closest('button[data-open]');
@@ -631,7 +646,7 @@
 
     $('#btn-ai-go').addEventListener('click', async () => {
         const btn = $('#btn-ai-go');
-        const req = { kind: ai.kind, hint: $('#cm-ai-hint').value.trim() };
+        const req = { kind: ai.kind, hint: ai.kind === 'describe' ? '' : $('#cm-ai-hint').value.trim() };
         try {
             if (ai.kind === 'file') {
                 if (!ai.file) throw new Error('Pick, drop or paste a picture or PDF first.');
@@ -645,6 +660,10 @@
             } else if (ai.kind === 'url') {
                 req.url = $('#cm-ai-url').value.trim();
                 if (!/^https?:\/\/\S+$/i.test(req.url)) throw new Error('Enter the page’s address, starting with https://');
+            } else if (ai.kind === 'describe') {
+                req.text = $('#cm-ai-describe').value.trim();
+                req.cr = $('#cm-ai-cr').value;
+                if (req.text.length < 5) throw new Error('Describe the monster first.');
             } else {
                 req.text = $('#cm-ai-text').value.trim();
                 if (!req.text) throw new Error('Paste the stat block’s text first.');
@@ -660,14 +679,15 @@
             const r = await api('extract', req);
             if (ai.status) { ai.status.used_today = r.used_today; aiLeft(); }
             aiFound = r.monsters.map(aiForm);
+            aiMade = req.kind === 'describe';
             const notes = r.notes ? ` <span class="muted">Claude says: ${esc(r.notes)}</span>` : '';
             if (!aiFound.length) {
                 show($('#cm-ai-result'), `No stat block found.${notes}`, false);
             } else if (aiFound.length === 1) {
-                show($('#cm-ai-result'), `✓ Read ${esc(aiFound[0].name)}. It's open in the editor below.${notes}`, true);
+                show($('#cm-ai-result'), `✓ ${aiMade ? 'Created' : 'Read'} ${esc(aiFound[0].name)}. It's open in the editor below.${notes}`, true);
                 aiOpen(0);
             } else {
-                show($('#cm-ai-result'), `✓ Found ${aiFound.length} monsters. Open each one to check and save it.${notes}`, true);
+                show($('#cm-ai-result'), `✓ ${aiMade ? 'Created' : 'Found'} ${aiFound.length} monsters. Open each one to check and save it.${notes}`, true);
                 $('#cm-ai-rows').innerHTML = aiFound.map((f, i) => `<tr><td>${esc(f.name || '(no name)')}</td><td>${esc(f.cr)}</td>
                     <td>${esc(f.ac)}</td><td>${esc(f.hp)}</td><td>${esc(f.type)}</td><td><button data-open="${i}">Open</button></td></tr>`).join('');
                 $('#cm-ai-table').hidden = false;

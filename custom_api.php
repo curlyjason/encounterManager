@@ -118,7 +118,7 @@ try {
         case 'extract':
             @set_time_limit(330);
             out(lib_request('/api/ai/extract', null, 300, array_intersect_key($in,
-                array_flip(['kind', 'url', 'data', 'media_type', 'text', 'hint']))));
+                array_flip(['kind', 'url', 'data', 'media_type', 'text', 'hint', 'cr']))));
 
         default:
             bad('Unknown action');

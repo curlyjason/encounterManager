@@ -45,6 +45,7 @@ $connected = lib_configured();
             <h2>In the library</h2>
             <span class="cm-list-actions">
                 <input id="cm-filter" type="search" placeholder="Filter…" aria-label="Filter custom monsters">
+                <button id="btn-ai-create" hidden>Create with Claude…</button>
                 <button id="btn-ai" hidden>Read with Claude…</button>
                 <button id="btn-files">Add from files…</button>
                 <button id="btn-new" class="primary">+ New monster</button>
@@ -86,15 +87,16 @@ $connected = lib_configured();
     <!-- Read with Claude -->
     <section class="step" id="cm-ai" hidden>
         <div class="cm-list-head">
-            <h2>Read a stat block with Claude</h2>
+            <h2 id="cm-ai-title">Read a stat block with Claude</h2>
             <button class="linkish" id="btn-ai-close">Close</button>
         </div>
-        <p>Give Claude a web page, a PDF, a screenshot or the stat block's text. It fills in the form for you to check
-            and save. <span id="cm-ai-left" class="muted"></span></p>
+        <p><span id="cm-ai-intro">Give Claude a web page, a PDF, a screenshot or the stat block's text. It fills in the
+            form for you to check and save.</span> <span id="cm-ai-left" class="muted"></span></p>
         <span class="cm-tabs" role="tablist" id="cm-ai-tabs">
             <button role="tab" data-ai="file" class="on" aria-selected="true">Picture or PDF</button>
             <button role="tab" data-ai="url" aria-selected="false">Web page</button>
             <button role="tab" data-ai="text" aria-selected="false">Text</button>
+            <button role="tab" data-ai="describe" aria-selected="false">Describe a new one</button>
         </span>
         <div class="cm-ai-pane" data-pane="file">
             <div class="cm-drop cm-ai-drop" tabindex="0">
@@ -113,6 +115,15 @@ $connected = lib_configured();
         <div class="cm-ai-pane" data-pane="text" hidden>
             <label class="cm-field"><span>The stat block's text</span>
                 <textarea id="cm-ai-text" rows="8" placeholder="Paste it here, in any layout"></textarea></label>
+        </div>
+        <div class="cm-ai-pane" data-pane="describe" hidden>
+            <label class="cm-field"><span>Describe the monster</span>
+                <textarea id="cm-ai-describe" rows="5" maxlength="4000"
+                    placeholder="e.g. A swamp hag who rides a giant snapping turtle and curses travelers with rot. A solo boss for four 5th-level characters."></textarea></label>
+            <label class="cm-field cm-ai-cr"><span>Challenge rating</span>
+                <select id="cm-ai-cr"><option value="">Let Claude pick</option></select></label>
+            <p class="muted small">Say what it is, how it fights and anything it must have. Claude designs an original
+                monster balanced for its CR, and you check and edit it before saving.</p>
         </div>
         <label class="cm-field cm-ai-hint"><span>Which monster? <span class="muted">(optional, if there's more than one)</span></span>
             <input id="cm-ai-hint" placeholder="e.g. the Young Green Dragon"></label>

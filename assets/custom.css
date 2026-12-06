@@ -35,6 +35,9 @@
 .cm-field { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
 .cm-field > span:first-child { color: var(--muted); font-size: 12px; }
 .cm-field input, .cm-field select, .cm-field textarea { width: 100%; }
+.cm-ai-cr { margin-top: 8px; }
+.cm-ai-cr select { width: auto; min-width: 10em; align-self: flex-start; }
+#cm-ai-describe { font-family: inherit; }
 .cm-edit textarea { font: inherit; resize: vertical; }
 
 .cm-abil, .cm-section { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 0 0 10px; }

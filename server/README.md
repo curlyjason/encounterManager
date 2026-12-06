@@ -36,7 +36,8 @@ never leaves the computer it was added on. To start the collection from the app'
 ## Reading stat blocks with Claude (optional)
 
 People can have Claude copy a monster from a web page, a PDF, a screenshot or pasted text into the custom
-monster form. It uses **your** Anthropic API key, so nobody else needs an AI account.
+monster form, or design a new one from a description ("a swamp hag on a giant turtle, CR 5"). It uses
+**your** Anthropic API key, so nobody else needs an AI account. Designing a monster counts as one read.
 
 1. Get an API key at https://platform.claude.com (Settings → API keys) and add some credit.
 2. In `server/`, install the Anthropic SDK (again after any `git pull` that changes `composer.lock`):

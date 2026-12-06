@@ -15,7 +15,7 @@ declare(strict_types=1);
  *   GET  /api/monsters/get?key=…          one custom monster, with its form answers
  *   GET  /api/ai/status                   whether Claude can read stat blocks here, and today's reads
  *   POST /api/ai/image                    {prompt, quality} → a picture drawn by OpenAI (library owner's key)
- *   POST /api/ai/extract                  {kind: url|file|text, url?, data?, media_type?, text?, hint?} → form answers
+ *   POST /api/ai/extract                  {kind: url|file|text|describe, url?, data?, media_type?, text?, hint?, cr?} → form answers
  *   POST /api/images/upload               {key, name, license, credit, source, added?, data (base64 WebP)} (admins': approved at once)
  *   GET  /api/images/sync?since=N         approved images changed after rev N, and your own that are waiting or turned down
  *   GET  /api/images/file?id=N            the WebP file
