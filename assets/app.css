@@ -315,13 +315,14 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .update-banner .linkish { margin-left: auto; }
 button.linkish { border: none; background: none; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; }
 .setup-link { display: flex; align-items: center; justify-content: center; gap: 8px;
-    padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius);
-    background: var(--bg); color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 600;
+    height: 38px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--bg); color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 600;
 }
 .setup-link:hover { border-color: var(--accent); color: var(--accent); }
 .sidebar .enc-list { margin-bottom: 16px; }
-.setup-link span { font-size: 20px; line-height: 1; }
-.monsters-link { font-size: 17px; padding: 12px; color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.setup-link span { font-size: 16px; line-height: 1; }
+.setup-link svg { width: 16px; height: 16px; }
+.monsters-link { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .monsters-link:hover { background: var(--accent); color: #fff; }
 
 /* Hiding the encounter list */
