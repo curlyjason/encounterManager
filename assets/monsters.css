@@ -1,5 +1,7 @@
 /* The tab bar shared by Monsters → Browse, Create and Images. */
 .mon-head { margin-bottom: 4px; }
+.mon-head h1 { display: flex; align-items: center; gap: 8px; }
+.mon-icon { width: 22px; height: 22px; color: var(--accent); flex: none; }
 .mon-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 0 0 16px; }
 .mon-tabs a {
     padding: 7px 16px; color: var(--muted); text-decoration: none; border: 1px solid transparent;

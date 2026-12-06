@@ -5,6 +5,7 @@ if (!is_file(__DIR__ . '/lib/config.php')) {
     exit;
 }
 require __DIR__ . '/lib/version.php';
+require __DIR__ . '/lib/monster_tabs.php'; // MONSTER_ICON
 ?>
 <!doctype html>
 <html lang="en">
@@ -32,9 +33,7 @@ require __DIR__ . '/lib/version.php';
         </form>
         <ul id="encounter-list" class="enc-list"></ul>
         <div class="side-foot">
-            <a href="monsters.php" class="setup-link monsters-link" title="Browse every monster, make your own, and manage monster art"><svg
-                viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"
-                stroke-linecap="round"><path d="M13 2.5C11 8 7.5 13 3 16.5"/><path d="M18 4.5C15.5 10.5 11.5 15.5 6 19.5"/><path d="M21.5 8.5C19.5 13.5 16 17.5 11 21"/></svg> Monsters</a>
+            <a href="monsters.php" class="setup-link monsters-link" title="Browse every monster, make your own, and manage monster art"><?= MONSTER_ICON ?> Monsters</a>
             <a href="setup.php" class="setup-link" title="Notion connection, campaigns and columns"><span aria-hidden="true">⚙</span> Setup</a>
             <a href="whatsnew.php" class="version-link" title="Release notes and updates">v<?= htmlspecialchars(app_version()) ?> · What's new</a>
         </div>
