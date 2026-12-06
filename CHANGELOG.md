@@ -4,6 +4,19 @@ Each release lists what changed. Newest first.
 
 <!-- new releases go below this line -->
 
+## 2.7.2 — 2026-12-06
+
+### Average, max or rolled HP
+
+When you add a monster from the search, you can choose how much HP it gets:
+
+- The search shows each monster's hit dice next to its HP, for example **HP 7 (2d6)**.
+- Pick a monster, and three buttons appear next to the HP box: **Average** (the stat block's number), **Max** (the most the dice can roll) and **Roll**. Hover over one to see its number.
+- With **Roll**, each monster in a group gets its own HP, so four goblins might have 12, 6, 11 and 4.
+- Encounter Manager remembers the one you used last.
+
+About 2,800 of the 3,141 monsters list their hit dice. For the rest, and for anything you type in yourself, HP works as before. No library server update is needed.
+
 ## 2.7.1 — 2026-12-06
 
 ### Tooltips
