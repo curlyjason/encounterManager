@@ -117,8 +117,16 @@ try {
 
         case 'extract':
             @set_time_limit(330);
-            out(lib_request('/api/ai/extract', null, 300, array_intersect_key($in,
-                array_flip(['kind', 'url', 'data', 'media_type', 'text', 'hint']))));
+            try {
+                out(lib_request('/api/ai/extract', null, 300, array_intersect_key($in,
+                    array_flip(['kind', 'url', 'data', 'media_type', 'text', 'hint', 'cr']))));
+            } catch (LibraryError $e) {
+                // A library server from before 2.6 doesn't know "describe" and answers with its old catch-all.
+                if (($in['kind'] ?? '') === 'describe' && str_contains($e->getMessage(), 'a file or some text')) {
+                    bad('Your library’s server is too old to create monsters. Its admin needs to update it (git pull in its folder).', 502);
+                }
+                throw $e;
+            }
 
         default:
             bad('Unknown action');
