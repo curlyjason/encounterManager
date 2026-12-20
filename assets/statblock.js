@@ -22,21 +22,40 @@
         ['tab', 'New tab', '<svg viewBox="0 0 16 16"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M12 9.5v4H2.5V4h4"/></svg>'],
     ];
 
-    // ---- Markdown → HTML (showdown), with anything scripty stripped -------------------
+    // ---- Markdown → HTML (showdown), keeping only plain formatting ------------------------
+    // Stat blocks come from other people (custom monsters in a shared library), so only these tags and attributes
+    // survive; anything else is unwrapped (its text kept) or, for the dangerous ones, removed outright.
+    const MD_TAGS = new Set(['P', 'BR', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL',
+        'SUP', 'SUB', 'SMALL', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'CODE', 'PRE', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'A', 'SPAN', 'DIV']);
+    const MD_DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT',
+        'LINK', 'META', 'BASE', 'SVG', 'MATH', 'TEMPLATE', 'NOSCRIPT', 'FRAME', 'FRAMESET', 'AUDIO', 'VIDEO', 'IMG', 'PICTURE', 'SOURCE']);
+    const MD_ATTRS = { A: ['href'], TH: ['colspan', 'rowspan', 'align'], TD: ['colspan', 'rowspan', 'align'],
+        H1: ['id'], H2: ['id'], H3: ['id'], H4: ['id'], H5: ['id'], H6: ['id'] };
     let converter = null;
+    function cleanTree(root) {
+        for (const n of [...root.childNodes]) {
+            if (n.nodeType === Node.COMMENT_NODE) { n.remove(); continue; }
+            if (n.nodeType !== Node.ELEMENT_NODE) continue;
+            const tag = n.nodeName.toUpperCase();
+            if (MD_DROP.has(tag) || n.namespaceURI !== 'http://www.w3.org/1999/xhtml') { n.remove(); continue; }
+            cleanTree(n);
+            if (!MD_TAGS.has(tag)) { n.replaceWith(...n.childNodes); continue; }
+            const ok = MD_ATTRS[tag] || [];
+            for (const a of [...n.attributes]) if (!ok.includes(a.name.toLowerCase())) n.removeAttribute(a.name);
+            if (tag === 'A') {
+                // Links inside 5eADB stat blocks are relative to its pages, and only web links are safe: keep just those.
+                if (!/^https?:\/\//i.test(n.getAttribute('href') || '')) { n.replaceWith(...n.childNodes); continue; }
+                n.setAttribute('target', '_blank');
+                n.setAttribute('rel', 'noopener noreferrer');
+            }
+        }
+    }
     function mdToHtml(md) {
         if (!window.showdown) return `<pre>${esc(md)}</pre>`;
-        converter ||= new window.showdown.Converter({ tables: true, strikethrough: true, simpleLineBreaks: false, openLinksInNewWindow: true });
+        converter ||= new window.showdown.Converter({ tables: true, strikethrough: true, simpleLineBreaks: false });
         const tpl = document.createElement('template');
         tpl.innerHTML = converter.makeHtml(md);
-        tpl.content.querySelectorAll('script, style, iframe, object, embed, form, link, meta').forEach((n) => n.remove());
-        tpl.content.querySelectorAll('*').forEach((n) => [...n.attributes].forEach((a) => {
-            if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) n.removeAttribute(a.name);
-        }));
-        // Links inside 5eADB stat blocks are relative to its pages: they wouldn't work here.
-        tpl.content.querySelectorAll('a[href]').forEach((a) => {
-            if (!/^https?:/i.test(a.getAttribute('href'))) a.replaceWith(...a.childNodes);
-        });
+        cleanTree(tpl.content);
         return tpl.innerHTML;
     }
 

@@ -46,8 +46,22 @@ require __DIR__ . '/../lib/ai_image.php';
 require __DIR__ . '/../lib/images.php';
 require __DIR__ . '/../lib/environments.php';
 
+// A "Proxy:" request header must never become a proxy for the server's own calls to Claude or OpenAI (httpoxy).
+unset($_SERVER['HTTP_PROXY']);
+putenv('HTTP_PROXY');
+
+// Errors go to the log, never into a response (they can show file paths).
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: no-referrer');
+header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+if (($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off') {
+    header('Strict-Transport-Security: max-age=31536000');
+}
 // A first sync is ~9 MB of JSON; gzip makes it ~2 MB.
 if (str_contains((string) ($_SERVER['HTTP_ACCEPT_ENCODING'] ?? ''), 'gzip') && !ini_get('zlib.output_compression')) {
     ob_start('ob_gzhandler');
@@ -65,11 +79,21 @@ function fail(string $msg, int $code = 400): never
     reply(['error' => $msg], $code);
 }
 
+/** The most a request body may be, after unzipping: a 24 MB file for Claude, base64-encoded, plus room. */
+const MAX_BODY = 40 * 1024 * 1024;
+
 function body(): array
 {
-    $raw = (string) file_get_contents('php://input');
+    $raw = (string) file_get_contents('php://input', false, null, 0, MAX_BODY + 1);
+    if (strlen($raw) > MAX_BODY) {
+        fail('That request is too big', 413);
+    }
     if (($_SERVER['HTTP_CONTENT_ENCODING'] ?? '') === 'gzip') {
-        $raw = (string) @gzdecode($raw);
+        // Unzip at most MAX_BODY bytes, so a small zipped request can't balloon into gigabytes in memory.
+        $raw = @gzdecode($raw, MAX_BODY);
+        if ($raw === false) {
+            fail('That request is too big, or isn’t valid gzip', 413);
+        }
     }
     $data = json_decode($raw, true);
     if (!is_array($data)) {
@@ -102,6 +126,7 @@ function library_base_url(string $fullPath): string
 // Someone opened an invite link in a browser: tell them where it goes. (Opening it doesn't use it up.)
 if ($method === 'GET' && preg_match('~/invite/(emi_[0-9a-f]{32})$~', $fullPath)) {
     header('Content-Type: text/html; charset=utf-8');
+    header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
     $name = htmlspecialchars(library_config()['name'], ENT_QUOTES);
     echo <<<HTML
         <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -129,6 +154,7 @@ try {
     }
 
     $user = user_for_key(request_key()) ?? fail('A valid library key is needed', 401);
+    custom_clean_existing(); // once: take script-capable HTML out of custom monsters saved before 2.7.3
 
     if ($method === 'GET' && $path === '/api/me') {
         reply(['id' => $user['id'], 'name' => $user['name'], 'role' => $user['role'], 'library' => library_config()['name']]);
@@ -223,7 +249,7 @@ try {
     }
 
     if ($method === 'GET' && $path === '/api/environments/sync') {
-        reply(env_sync(max(0, (int) ($_GET['since'] ?? 0))));
+        reply(env_sync(max(0, (int) ($_GET['since'] ?? 0)), $user));
     }
 
     if ($method === 'POST' && $path === '/api/environments/set') {
@@ -232,7 +258,7 @@ try {
     }
 
     if ($method === 'GET' && $path === '/api/environments/history') {
-        reply(['history' => env_history((string) ($_GET['key'] ?? ''))]);
+        reply(['history' => env_history((string) ($_GET['key'] ?? ''), $user)]);
     }
 
     if ($method === 'GET' && $path === '/api/environments/status') {

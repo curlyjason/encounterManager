@@ -33,11 +33,16 @@ function user_for_key(string $key): ?array
     if (!str_starts_with($key, KEY_PREFIX)) {
         return null;
     }
-    $st = ldb()->prepare('SELECT id, name, role FROM users WHERE key_hash = ? AND disabled = 0');
+    $st = ldb()->prepare("SELECT id, name, role, last_seen < datetime('now', '-5 minutes') OR last_seen IS NULL AS stale
+        FROM users WHERE key_hash = ? AND disabled = 0");
     $st->execute([hash('sha256', $key)]);
     $u = $st->fetch() ?: null;
     if ($u) {
-        ldb()->prepare("UPDATE users SET last_seen = datetime('now') WHERE id = ?")->execute([$u['id']]);
+        // At most every 5 minutes: a write on every request makes bursts of requests lock the database.
+        if ($u['stale']) {
+            ldb()->prepare("UPDATE users SET last_seen = datetime('now') WHERE id = ?")->execute([$u['id']]);
+        }
+        unset($u['stale']);
         $u['id'] = (int) $u['id'];
     }
     return $u;

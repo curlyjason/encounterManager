@@ -1,3 +1,8 @@
+# Never let a "Proxy:" request header reach PHP as HTTP_PROXY (httpoxy). index.php also clears it.
+<IfModule mod_headers.c>
+    RequestHeader unset Proxy
+</IfModule>
+
 # Apache: send every request to index.php, and pass the Authorization header through (some hosts drop it).
 RewriteEngine On
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

@@ -89,6 +89,54 @@ function ai_tables(): void
     }
 }
 
+const AI_RUNNING = 'running';   // ai_usage.error while a request is still with Claude or OpenAI
+const AI_STALE_MIN = 6;          // minutes after which a 'running' row is taken to have died (PHP stops at 5)
+
+/**
+ * Book one Claude or OpenAI request for this person before making it, so sending many at once can't get
+ * past the daily limit: members get one request at a time, and the row counts towards today's total from
+ * the start. $countSql is the WHERE condition (after user_id) for the rows that count towards $limit.
+ * Returns the ai_usage id to finish with ai_finish(). Throws with a message for the person.
+ */
+function ai_reserve(array $user, string $kind, string $detail, string $model, ?int $limit, string $countSql, string $limitMsg): int
+{
+    ai_tables();
+    $pdo = ldb();
+    $pdo->exec('BEGIN IMMEDIATE'); // one at a time, across every PHP process
+    try {
+        if ($user['role'] !== 'admin') {
+            $st = $pdo->prepare("SELECT COUNT(*) FROM ai_usage WHERE user_id = ? AND error = ? AND kind <> 'env'
+                AND at >= datetime('now', ?)");
+            $st->execute([$user['id'], AI_RUNNING, '-' . AI_STALE_MIN . ' minutes']);
+            if ((int) $st->fetchColumn() > 0) {
+                throw new RuntimeException('You already have one going. Wait for it to finish, then try again.');
+            }
+        }
+        if ($limit !== null) {
+            $st = $pdo->prepare("SELECT COUNT(*) FROM ai_usage WHERE user_id = ? AND ($countSql) AND at >= datetime('now', 'start of day')");
+            $st->execute([$user['id']]);
+            if ((int) $st->fetchColumn() >= $limit) {
+                throw new RuntimeException($limitMsg);
+            }
+        }
+        $pdo->prepare('INSERT INTO ai_usage (user_id, kind, detail, model, error) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$user['id'], $kind, mb_substr($detail, 0, 500), $model, AI_RUNNING]);
+        $id = (int) $pdo->lastInsertId();
+        $pdo->exec('COMMIT');
+        return $id;
+    } catch (Throwable $e) {
+        $pdo->exec('ROLLBACK');
+        throw $e;
+    }
+}
+
+/** Record how a booked request went. $error null = it worked. */
+function ai_finish(int $id, int $tokensIn, int $tokensOut, int $found, ?string $error, ?string $model = null): void
+{
+    ldb()->prepare('UPDATE ai_usage SET input_tokens = ?, output_tokens = ?, found = ?, error = ?, model = COALESCE(?, model) WHERE id = ?')
+        ->execute([$tokensIn, $tokensOut, $found, $error === null ? null : mb_substr($error, 0, 500), $model, $id]);
+}
+
 // ---- What Claude is asked for ---------------------------------------------------------------
 
 const AI_SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan', 'Medium or Small'];
@@ -230,9 +278,6 @@ function ai_extract(array $in, array $user): array
     ai_tables();
     $cfg = ai_config();
     $limit = $user['role'] === 'admin' ? null : (int) $cfg['daily_limit'];
-    if ($limit !== null && ai_used_today($user['id']) >= $limit) {
-        throw new RuntimeException("You’ve used today’s $limit reads with Claude. More tomorrow, or ask the library’s admin.");
-    }
 
     $kind = (string) ($in['kind'] ?? '');
     $hint = mb_substr(trim((string) ($in['hint'] ?? '')), 0, 300);
@@ -296,8 +341,8 @@ function ai_extract(array $in, array $user): array
             throw new RuntimeException('Give Claude a link, a file, some text or a description');
     }
 
-    $log = ldb()->prepare('INSERT INTO ai_usage (user_id, kind, detail, model, input_tokens, output_tokens, found, error)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    $id = ai_reserve($user, $kind, $detail, (string) $cfg['model'], $limit, "kind NOT IN ('image', 'env')",
+        "You’ve used today’s $limit reads with Claude. More tomorrow, or ask the library’s admin.");
     $tokensIn = $tokensOut = 0;
     try {
         $client = ai_client();
@@ -343,13 +388,13 @@ function ai_extract(array $in, array $user): array
             throw new RuntimeException('Claude’s answer didn’t come back in the right shape. Try again.');
         }
         $monsters = array_slice(array_values(array_filter($out['monsters'], 'is_array')), 0, $kind === 'describe' ? 5 : 10);
-        $log->execute([$user['id'], $kind, mb_substr($detail, 0, 500), $cfg['model'], $tokensIn, $tokensOut, count($monsters), null]);
+        ai_finish($id, $tokensIn, $tokensOut, count($monsters), null);
         return [
             'monsters' => $monsters, 'notes' => trim((string) ($out['notes'] ?? '')),
             'used_today' => ai_used_today($user['id']), 'limit' => $limit,
         ];
     } catch (\Anthropic\Core\Exceptions\APIStatusException $e) {
-        $log->execute([$user['id'], $kind, mb_substr($detail, 0, 500), $cfg['model'], $tokensIn, $tokensOut, 0, mb_substr($e->getMessage(), 0, 500)]);
+        ai_finish($id, $tokensIn, $tokensOut, 0, mb_substr($e->getMessage(), 0, 500));
         error_log('Claude API error: ' . $e->getMessage());
         $type = method_exists($e, 'getType') ? (string) $e->getType() : '';
         // The SDK's message is "Anthropic … Exception\n400 <the API's message> (path: …)"; keep the API's part.
@@ -366,11 +411,14 @@ function ai_extract(array $in, array $user): array
         // Admins are the ones who can fix it, so they also get Anthropic's own words.
         throw new RuntimeException($user['role'] === 'admin' ? "$msg (Anthropic said: " . mb_substr($said, 0, 200) . ')' : $msg);
     } catch (RuntimeException $e) {
-        $log->execute([$user['id'], $kind, mb_substr($detail, 0, 500), $cfg['model'], $tokensIn, $tokensOut, 0, mb_substr($e->getMessage(), 0, 500)]);
+        ai_finish($id, $tokensIn, $tokensOut, 0, mb_substr($e->getMessage(), 0, 500));
         throw $e;
     } catch (\Anthropic\Core\Exceptions\APIException $e) {
-        $log->execute([$user['id'], $kind, mb_substr($detail, 0, 500), $cfg['model'], $tokensIn, $tokensOut, 0, mb_substr($e->getMessage(), 0, 500)]);
+        ai_finish($id, $tokensIn, $tokensOut, 0, mb_substr($e->getMessage(), 0, 500));
         error_log('Claude API error: ' . $e->getMessage());
         throw new RuntimeException('Couldn’t reach Claude. Try again in a minute.');
+    } catch (Throwable $e) {
+        ai_finish($id, $tokensIn, $tokensOut, 0, 'Server error: ' . $e->getMessage());
+        throw $e;
     }
 }

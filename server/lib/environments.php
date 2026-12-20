@@ -128,16 +128,27 @@ function env_row_public(array $r): array
     ];
 }
 
-/** Changes after rev $since (each monster's environments now), and the list itself. */
-function env_sync(int $since): array
+/** Whether this person may see a monster: shared ones, and private ones that are theirs (admins see all). */
+function env_may_see(int|string|null $private, int|string|null $ownerId, array $user): bool
+{
+    return !(int) $private || $user['role'] === 'admin' || (int) $ownerId === $user['id'];
+}
+
+/**
+ * Changes after rev $since (each monster's environments now), and the list itself. Someone else's private
+ * monster is left out (its key carries its name), but still moves the cursor on.
+ */
+function env_sync(int $since, array $user): array
 {
     env_tables();
-    $st = ldb()->prepare('SELECT e.*, u.name AS by FROM monster_envs e LEFT JOIN users u ON u.id = e.user_id
+    $st = ldb()->prepare('SELECT e.*, u.name AS by, m.private AS m_private, m.owner_id AS m_owner FROM monster_envs e
+        LEFT JOIN users u ON u.id = e.user_id LEFT JOIN monsters m ON m.key = e.key
         WHERE e.rev > ? ORDER BY e.rev LIMIT 5000');
     $st->execute([$since]);
-    $rows = array_map('env_row_public', $st->fetchAll());
-    $next = $rows ? max(array_column($rows, 'rev')) : $since;
-    return ['since' => $since, 'next' => $next, 'more' => count($rows) === 5000, 'envs' => $rows, 'list' => env_list()];
+    $all = $st->fetchAll();
+    $next = $all ? max(array_map(fn($r) => (int) $r['rev'], $all)) : $since;
+    $rows = array_map('env_row_public', array_values(array_filter($all, fn($r) => env_may_see($r['m_private'], $r['m_owner'], $user))));
+    return ['since' => $since, 'next' => $next, 'more' => count($all) === 5000, 'envs' => $rows, 'list' => env_list()];
 }
 
 function env_list(): array
@@ -194,9 +205,15 @@ function env_get(string $key): ?array
 }
 
 /** Earlier versions of one monster's environments, newest first. */
-function env_history(string $key): array
+function env_history(string $key, array $user): array
 {
     env_tables();
+    $m = ldb()->prepare('SELECT private, owner_id FROM monsters WHERE key = ?');
+    $m->execute([$key]);
+    $mon = $m->fetch();
+    if (!$mon || !env_may_see($mon['private'], $mon['owner_id'], $user)) {
+        return [];
+    }
     $st = ldb()->prepare('SELECT h.envs, h.source, h.at, u.name AS by FROM env_history h LEFT JOIN users u ON u.id = h.user_id
         WHERE h.key = ? ORDER BY h.id DESC LIMIT 20');
     $st->execute([$key]);

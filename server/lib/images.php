@@ -17,6 +17,7 @@ require_once __DIR__ . '/db.php';
 
 const IMG_MAX_BYTES = 400 * 1024;
 const IMG_MAX_SIDE_SERVER = 1024;
+const IMG_MAX_PENDING = 25; // images one member can have waiting for approval at once (keeps the disk from filling)
 // Only shareable licenses reach the library; "personal use only" art stays on people's own computers.
 const IMG_SHARE_LICENSES = ['own' => false, 'cc0' => false, 'cc-by' => true, 'cc-by-sa' => true, 'ai' => false]; // => needs a credit
 
@@ -129,6 +130,13 @@ function img_upload(array $in, array $user): array
         // A newer one from the same person replaces their earlier one that's still waiting.
         $pdo->prepare("UPDATE images SET status = 'withdrawn' WHERE key = ? AND user_id = ? AND status = 'pending'")
             ->execute([$key, $user['id']]);
+        if (!$approve) {
+            $n = $pdo->prepare("SELECT COUNT(*) FROM images WHERE user_id = ? AND status = 'pending'");
+            $n->execute([$user['id']]);
+            if ((int) $n->fetchColumn() >= IMG_MAX_PENDING) {
+                throw new RuntimeException('You have ' . IMG_MAX_PENDING . ' images waiting for approval. Wait for an admin to look at those first.');
+            }
+        }
         $pdo->prepare('INSERT INTO images (key, name, credit, license, source, added, hash, bytes, width, height, status, user_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([$key, trim(mb_substr((string) ($in['name'] ?? $key), 0, 120)), $credit, $license, $source, $added, $hash,

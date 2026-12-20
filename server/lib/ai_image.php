@@ -18,6 +18,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/ai.php';
 
 const AI_IMAGE_QUALITIES = ['low', 'medium', 'high'];
+// Pictures that count towards the daily limit: made, or still being made.
+const AI_IMAGE_COUNTS = "kind = 'image' AND (error IS NULL OR error = 'running')";
 
 function ai_image_config(): array
 {
@@ -40,7 +42,7 @@ function ai_image_enabled(): bool
 function ai_images_today(int $userId): int
 {
     ai_tables();
-    $st = ldb()->prepare("SELECT COUNT(*) FROM ai_usage WHERE user_id = ? AND kind = 'image' AND error IS NULL
+    $st = ldb()->prepare("SELECT COUNT(*) FROM ai_usage WHERE user_id = ? AND " . AI_IMAGE_COUNTS . "
         AND at >= datetime('now', 'start of day')");
     $st->execute([$userId]);
     return (int) $st->fetchColumn();
@@ -151,9 +153,6 @@ function ai_image_generate(array $in, array $user): array
         throw new RuntimeException('Generating art isn’t set up on this library (it needs an OpenAI key in server/config.php).');
     }
     $status = ai_image_status($user);
-    if ($status['limit'] !== null && $status['used_today'] >= $status['limit']) {
-        throw new RuntimeException("You’ve made today’s {$status['limit']} pictures. More tomorrow, or ask the library’s admin.");
-    }
     $prompt = trim(mb_substr((string) ($in['prompt'] ?? ''), 0, 2000));
     if (mb_strlen($prompt) < 10) {
         throw new RuntimeException('Describe the monster first');
@@ -162,9 +161,8 @@ function ai_image_generate(array $in, array $user): array
     if (!in_array($quality, $status['qualities'], true)) {
         $quality = end($status['qualities']);
     }
-    ai_tables();
-    $log = ldb()->prepare('INSERT INTO ai_usage (user_id, kind, detail, model, input_tokens, output_tokens, found, error)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    $id = ai_reserve($user, 'image', $quality, '', $status['limit'], AI_IMAGE_COUNTS,
+        "You’ve made today’s {$status['limit']} pictures. More tomorrow, or ask the library’s admin.");
     $model = '';
     try {
         $model = ai_image_model();
@@ -175,10 +173,9 @@ function ai_image_generate(array $in, array $user): array
         if ($b64 === '') {
             throw new RuntimeException('OpenAI sent back no picture. Try again.');
         }
-        $log->execute([$user['id'], 'image', $quality, $model, (int) ($res['usage']['input_tokens'] ?? 0),
-            (int) ($res['usage']['output_tokens'] ?? 0), 1, null]);
-    } catch (RuntimeException $e) {
-        $log->execute([$user['id'], 'image', $quality, $model, 0, 0, 0, mb_substr($e->getMessage(), 0, 500)]);
+        ai_finish($id, (int) ($res['usage']['input_tokens'] ?? 0), (int) ($res['usage']['output_tokens'] ?? 0), 1, null, $model);
+    } catch (Throwable $e) {
+        ai_finish($id, 0, 0, 0, $e instanceof RuntimeException ? $e->getMessage() : 'Server error: ' . $e->getMessage(), $model);
         throw $e;
     }
     return [

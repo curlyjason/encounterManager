@@ -25,6 +25,17 @@ PHP 8.1+ with pdo_sqlite (and zlib for compressed responses). Any cheap PHP host
    pass keys around. **New link** does the same for someone who lost their key or has a new computer, and
    **Turn off** stops someone's access. (`bin/user.php` still works for all of this from the command line.)
 
+## Keeping it locked down
+
+- Only the people who run the server should be able to read its key file and data:
+  `chmod 600 server/config.php` and `chmod 700` on the data folder. Back the data folder up now and then;
+  it holds everyone's custom monsters, art and keys.
+- After a `git pull` that changes `composer.lock`, run `composer install --no-dev` again (it brings in security fixes).
+- Custom monsters may only use simple formatting HTML (bold, italic, line breaks); anything else is taken out when
+  they're saved, so a stat block can't carry script into other people's apps.
+- Members get one Claude or picture request at a time, counted against their daily limit from the moment it starts,
+  and at most 25 images waiting for approval.
+
 ## Monster art
 
 The library also holds the group's monster art (512 px WebP files in `<data_dir>/images/`). People add art from

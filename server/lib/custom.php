@@ -14,6 +14,50 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/monster_md.php';
 
 const CUSTOM_MAX_MD = 100_000; // characters; the longest 5eADB stat block is ~25,000
+// The only HTML a custom stat block may contain (no attributes). Everything else is taken out, keeping its text,
+// so a stat block can't carry script into other people's copies of the app.
+const CUSTOM_HTML_OK = ['br', 'b', 'i', 'em', 'strong', 'u', 's', 'del', 'sup', 'sub', 'small'];
+
+/** Markdown with any HTML beyond CUSTOM_HTML_OK removed (comments too), and kept tags stripped of attributes. */
+function custom_clean_md(string $md): string
+{
+    $md = (string) preg_replace('~<!--.*?(-->|$)~s', '', $md);
+    // One pass: a whole tag is kept (bare) or dropped; a "<" that starts something tag-like but never closes
+    // (e.g. "<svg/onload=…" with no ">") is escaped so no browser can read it as a tag.
+    return (string) preg_replace_callback('~<(/?)([a-zA-Z][a-zA-Z0-9:-]*)\b[^<>]*>|<(?=/?[a-zA-Z!?])~', function ($m) {
+        if (!isset($m[2])) {
+            return '&lt;';
+        }
+        $tag = strtolower($m[2]);
+        return in_array($tag, CUSTOM_HTML_OK, true) ? '<' . $m[1] . $tag . ($tag === 'br' ? ' /' : '') . '>' : '';
+    }, $md);
+}
+
+/** Once: clean the custom monsters saved before custom_clean_md() existed (each changed one gets a new rev). */
+function custom_clean_existing(): void
+{
+    $pdo = ldb();
+    $st = $pdo->prepare("SELECT value FROM meta WHERE key = 'custom_md_clean'");
+    $st->execute();
+    if ($st->fetchColumn()) {
+        return;
+    }
+    $pdo->beginTransaction();
+    try {
+        foreach ($pdo->query("SELECT * FROM monsters WHERE origin = 'custom'")->fetchAll() as $row) {
+            $clean = custom_clean_md($row['markdown']);
+            if ($clean !== $row['markdown']) {
+                library_upsert('monster', ['markdown' => $clean] + $row,
+                    ['origin' => 'custom', 'owner_id' => $row['owner_id'], 'user_id' => null]);
+            }
+        }
+        $pdo->exec("INSERT INTO meta (key, value) VALUES ('custom_md_clean', '1')");
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}
 
 function custom_get(string $key): ?array
 {
@@ -33,7 +77,7 @@ function custom_can_edit(array $row, array $user): bool
  */
 function custom_save(array $in, array $user): array
 {
-    $md = trim(str_replace("\r\n", "\n", (string) ($in['markdown'] ?? '')));
+    $md = trim(custom_clean_md(str_replace("\r\n", "\n", (string) ($in['markdown'] ?? ''))));
     if ($md === '') {
         throw new RuntimeException('The stat block is empty');
     }

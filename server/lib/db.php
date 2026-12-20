@@ -37,9 +37,12 @@ function ldb(): PDO
         PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
+    // Wait for a busy database first, so the pragmas and table checks below wait too instead of failing.
+    $pdo->exec('PRAGMA busy_timeout = 10000');
     $pdo->exec('PRAGMA foreign_keys = ON');
-    $pdo->exec('PRAGMA journal_mode = WAL');
-    $pdo->exec('PRAGMA busy_timeout = 5000');
+    if ($pdo->query('PRAGMA journal_mode')->fetchColumn() !== 'wal') {
+        $pdo->exec('PRAGMA journal_mode = WAL'); // once; it sticks to the database file
+    }
 
     $pdo->exec(<<<SQL
         CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
