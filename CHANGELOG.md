@@ -4,6 +4,20 @@ Each release lists what changed. Newest first.
 
 <!-- new releases go below this line -->
 
+## 2.7.3 — 2026-12-19
+
+### Security fixes for shared libraries
+
+This release tightens up the shared monster library, on the server and in the app.
+
+- **Safer stat blocks:** custom monsters can't carry script into other people's apps any more. The library takes anything beyond simple formatting (bold, italic, line breaks) out of custom stat blocks when they're saved, and cleans the ones already there. Encounter Manager now shows only plain formatting in any stat block.
+- **Daily limits hold:** sending many Claude reads or picture requests at once can no longer get past the daily limit. Members now get one request at a time.
+- **Steadier server:** oversized requests are turned away, busy moments no longer cause "database is locked" errors, and errors stay in the server's log instead of showing in replies.
+- **Private stays private:** other members no longer see your private custom monsters in the environment lists.
+- Each member can have up to 25 pictures waiting for approval.
+
+**Library admins:** update the server: in its folder, run `git pull`, then `composer install --no-dev` in `server/` (for a security update to a package it uses).
+
 ## 2.7.2 — 2026-12-06
 
 ### Average, max or rolled HP
